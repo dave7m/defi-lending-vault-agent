@@ -1,4 +1,5 @@
 import { encodeAbiParameters, Hex, parseAbiParameters } from "viem";
+
 import { MarketParamsV1 } from "../../utils/types";
 
 export function encodeMarketParamsV1(marketParams: MarketParamsV1): Hex {

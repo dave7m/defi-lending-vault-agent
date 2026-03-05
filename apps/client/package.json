@@ -13,7 +13,8 @@
     "@vault-v2-reallocation-bot/config": "workspace:*",
     "@morpho-org/blue-api-sdk": "^2.17.2",
     "graphql-request": "^7.4.0",
-    "graphql-tag": "^2.12.6"
+    "graphql-tag": "^2.12.6",
+    "zod": "^3.25.0"
   },
   "devDependencies": {
     "@graphql-codegen/cli": "^6.1.0",

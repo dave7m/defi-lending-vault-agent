@@ -1,6 +1,8 @@
 import {
+  decodeAbiParameters,
   encodeFunctionData,
   Hex,
+  parseAbiParameters,
   type Account,
   type Address,
   type Chain,
@@ -40,6 +42,8 @@ export class ReallocationBot {
       console.error("Error fetching vaults data", error);
       return;
     }
+    console.log(vaultsData);
+    console.log(vaultsData.map((d) => d.marketsV1Data.markets));
 
     await Promise.all(
       vaultsData.map(async (vaultData) => {
@@ -63,6 +67,7 @@ export class ReallocationBot {
           await estimateGas(client, populatedTx);
 
           // TX EXECUTION
+          this.logReallocationPlan(vaultData, reallocation);
 
           await writeContract(client, {
             address: vaultData.vaultAddress,
@@ -101,5 +106,82 @@ export class ReallocationBot {
       functionName: "deallocate",
       args: [deallocation.adapterAddress, deallocation.data, deallocation.assets],
     });
+  }
+
+  private logReallocationPlan(vaultData: VaultV2Data, reallocation: Reallocation) {
+    const marketById = new Map(
+      vaultData.marketsV1Data.markets.map((market) => [market.id.toLowerCase(), market]),
+    );
+    const oldBalances = new Map(
+      vaultData.marketsV1Data.markets.map((market) => [
+        market.id.toLowerCase(),
+        market.vaultAssets,
+      ]),
+    );
+    const newBalances = new Map(oldBalances);
+
+    console.log(`Reallocation plan for vault ${vaultData.vaultAddress}`);
+
+    for (const deallocation of reallocation.deallocations) {
+      const marketInfo = this.resolveMarketInfo(marketById, deallocation.data);
+      const marketKey = marketInfo.marketId.toLowerCase();
+      const oldBalance = newBalances.get(marketKey) ?? 0n;
+      const updatedBalance = oldBalance - deallocation.assets;
+      newBalances.set(marketKey, updatedBalance);
+
+      console.log(
+        `deallocating ${deallocation.assets.toString()} from market ${marketInfo.marketId}, ${marketInfo.marketName}, old balance: ${oldBalance.toString()}, new balance: ${updatedBalance.toString()}`,
+      );
+    }
+
+    for (const allocation of reallocation.allocations) {
+      const marketInfo = this.resolveMarketInfo(marketById, allocation.data);
+      const marketKey = marketInfo.marketId.toLowerCase();
+      const oldBalance = newBalances.get(marketKey) ?? 0n;
+      const updatedBalance = oldBalance + allocation.assets;
+      newBalances.set(marketKey, updatedBalance);
+
+      console.log(
+        `allocating ${allocation.assets.toString()} to market ${marketInfo.marketId}, ${marketInfo.marketName}, old balance: ${oldBalance.toString()}, new balance: ${updatedBalance.toString()}`,
+      );
+    }
+
+    const totalAllocated = [...newBalances.values()].reduce((sum, value) => sum + value, 0n);
+    const unallocated = vaultData.totalAssets - totalAllocated;
+
+    console.log(`not allocated after reallocation: ${unallocated.toString()}`);
+  }
+
+  private resolveMarketInfo(
+    marketById: Map<string, VaultV2Data["marketsV1Data"]["markets"][number]>,
+    data: Hex,
+  ): { marketId: string; marketName: string } {
+    const decoded = decodeAbiParameters(
+      parseAbiParameters("address,address,address,address,uint256"),
+      data,
+    );
+    const [loanToken, collateralToken, oracle, irm, lltv] = decoded;
+
+    const market = [...marketById.values()].find((candidate) => {
+      return (
+        candidate.params.loanToken.toLowerCase() === loanToken.toLowerCase() &&
+        candidate.params.collateralToken.toLowerCase() === collateralToken.toLowerCase() &&
+        candidate.params.oracle.toLowerCase() === oracle.toLowerCase() &&
+        candidate.params.irm.toLowerCase() === irm.toLowerCase() &&
+        candidate.params.lltv === lltv
+      );
+    });
+
+    if (!market) {
+      return {
+        marketId: "unknown",
+        marketName: `${loanToken}/${collateralToken}`,
+      };
+    }
+
+    return {
+      marketId: market.id,
+      marketName: `${market.params.loanToken}/${market.params.collateralToken}`,
+    };
   }
 }

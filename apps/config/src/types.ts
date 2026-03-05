@@ -1,6 +1,6 @@
 import type { Address, Chain, Hex } from "viem";
 
-export type StrategyName = "equilizeUtilizations" | "apyRange";
+export type StrategyName = "smokeTest" | "pythonAgent";
 
 export interface ChainConfig {
   chain: Chain;

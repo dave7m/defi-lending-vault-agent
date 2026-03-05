@@ -8,5 +8,5 @@ import { Reallocation, VaultV2Data } from "../utils/types";
  * All strategies must implement this interface.
  */
 export interface Strategy {
-  findReallocation(vaultData: VaultV2Data): MaybePromise<Reallocation | undefined>;
+  findReallocation(vaultData: VaultV2Data): MaybePromise<Reallocation | null | undefined>;
 }

@@ -58,10 +58,11 @@ function getWithdrawalToUtilization(marketState: MarketStateV1, targetUtilizatio
 }
 
 function getDepositToUtilization(marketState: MarketStateV1, targetUtilization: bigint) {
-  return wMulDown(
-    marketState.totalSupplyAssets,
-    wDivDown(getUtilization(marketState), targetUtilization) - WAD,
-  );
+  const ratioMinusOne = wDivDown(getUtilization(marketState), targetUtilization) - WAD;
+
+  if (ratioMinusOne <= 0n) return 0n;
+
+  return wMulDown(marketState.totalSupplyAssets, ratioMinusOne);
 }
 
 export function getWithdrawableAmount(marketData: MarketV1Data, targetUtilization: bigint) {

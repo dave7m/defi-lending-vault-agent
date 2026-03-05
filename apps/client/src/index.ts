@@ -1,5 +1,5 @@
 import type { ChainConfig } from "@vault-v2-reallocation-bot/config";
-import { createWalletClient, http } from "viem";
+import { createPublicClient, createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import { ReallocationBot } from "./bot";
@@ -12,17 +12,22 @@ export const launchBot = (config: ChainConfig) => {
     account: privateKeyToAccount(config.reallocatorPrivateKey),
   });
 
-  const strategy = createStrategy(config.strategy);
+  const publicClient = createPublicClient({
+    chain: config.chain,
+    transport: http(config.rpcUrl),
+  });
+
+  const strategy = createStrategy(publicClient, config.strategy);
   const bot = new ReallocationBot(client, config.vaultWhitelist, strategy);
 
   // Run on startup.
   void bot.run();
 
   // Thereafter, run every `executionInterval` minutes.
-  setInterval(
-    () => {
-      void bot.run();
-    },
-    config.executionInterval * 60 * 1000,
-  );
+  // setInterval(
+  //   () => {
+  //     void bot.run();
+  //   },
+  //   config.executionInterval * 60 * 1000,
+  // );
 };

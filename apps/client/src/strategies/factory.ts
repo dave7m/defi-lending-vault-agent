@@ -1,7 +1,8 @@
 import type { StrategyName } from "@vault-v2-reallocation-bot/config";
+import type { Chain, Client, Transport } from "viem";
 
-import { ApyRange } from "./marketV1/apyRange";
-import { EquilizeUtilizations } from "./marketV1/equilizeUtilizations";
+import { PythonAgentStrategy } from "./marketV1/pythonAgent";
+import { SmokeTestReallocate } from "./marketV1/smokeTest";
 import type { Strategy } from "./strategy";
 
 /**
@@ -9,12 +10,15 @@ import type { Strategy } from "./strategy";
  * This factory function avoids circular dependencies by keeping strategy
  * class imports in the client package, while config only exports string identifiers.
  */
-export function createStrategy(strategyName: StrategyName): Strategy {
+export function createStrategy(
+  client: Client<Transport, Chain>,
+  strategyName: StrategyName,
+): Strategy {
   switch (strategyName) {
-    case "equilizeUtilizations":
-      return new EquilizeUtilizations();
-    case "apyRange":
-      return new ApyRange();
+    case "smokeTest":
+      return new SmokeTestReallocate();
+    case "pythonAgent":
+      return new PythonAgentStrategy(client);
     default:
       throw new Error(`Unknown strategy: ${strategyName}`);
   }

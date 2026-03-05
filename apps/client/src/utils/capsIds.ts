@@ -1,4 +1,5 @@
 import { Address, encodeAbiParameters, Hex, keccak256, parseAbiParameters } from "viem";
+
 import { MarketParamsV1 } from "./types";
 
 // Collateral
@@ -7,7 +8,7 @@ export function collateralCapIdData(collateralAddress: Address): Hex {
   return encodeAbiParameters(parseAbiParameters("string,address"), [
     "collateralToken",
     collateralAddress,
-  ]) as `0x${string}`;
+  ]);
 }
 
 export function collateralCapId(collateralAddress: Address): Hex {
@@ -30,14 +31,11 @@ export function marketV1CapIdData(marketParams: MarketParamsV1, adapterAddress: 
         marketParams.lltv,
       ],
     ],
-  ) as `0x${string}`;
+  );
 }
 
 export function marketV1AdapterCapIdData(adapterAddress: Address): Hex {
-  return encodeAbiParameters(parseAbiParameters("string,address"), [
-    "this",
-    adapterAddress,
-  ]) as `0x${string}`;
+  return encodeAbiParameters(parseAbiParameters("string,address"), ["this", adapterAddress]);
 }
 
 export function marketV1CapId(marketParams: MarketParamsV1, adapterAddress: Address): Hex {

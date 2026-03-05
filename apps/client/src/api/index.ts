@@ -1,6 +1,6 @@
+import type { InputMaybe, OrderDirection } from "@morpho-org/blue-api-sdk";
 import { GraphQLClient } from "graphql-request";
 
-import type { InputMaybe, OrderDirection } from "@morpho-org/blue-api-sdk";
 import { getSdk } from "./sdk.js";
 
 export * from "./sdk.js";

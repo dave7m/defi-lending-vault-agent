@@ -1,8 +1,9 @@
+// apps/client/test/setup.ts
 import { createViemTest } from "@morpho-org/test/vitest";
+import { config as dotenvConfig } from "dotenv";
 import { mainnet } from "viem/chains";
-import dotenv from "dotenv";
 
-dotenv.config();
+dotenvConfig();
 
 export const test = createViemTest(mainnet, {
   forkUrl: process.env.RPC_URL_1 ?? mainnet.rpcUrls.default.http[0],

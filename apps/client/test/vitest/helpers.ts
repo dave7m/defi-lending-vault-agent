@@ -1,12 +1,13 @@
 import { encodeFunctionData, Address, Hex } from "viem";
+
+import { vaultV2Abi } from "../../abis/VaultV2";
+import { encodeMarketParamsV1 } from "../../src/strategies/marketV1/utils";
 import {
   MarketParamsV1,
   MarketStateV1,
   Reallocation,
   ReallocationAction,
 } from "../../src/utils/types";
-import { vaultV2Abi } from "../../abis/VaultV2";
-import { encodeMarketParamsV1 } from "../../src/strategies/marketV1/utils";
 
 export function formatMarketStateV1(
   marketStateArray: readonly [bigint, bigint, bigint, bigint, bigint, bigint],

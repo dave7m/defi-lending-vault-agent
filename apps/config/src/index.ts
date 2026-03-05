@@ -1,9 +1,12 @@
 import dotenv from "dotenv";
 import type { Address, Chain, Hex } from "viem";
-import { chains } from "./config";
+
+import { chains, getPolicyUrl } from "./config";
 import type { ChainConfig, StrategyName } from "./types";
 
 dotenv.config();
+
+export const policyUrl = getPolicyUrl();
 
 export function chainConfig(chain: Chain, strategy: StrategyName): ChainConfig {
   const { rpcUrl, vaultWhitelist, reallocatorPrivateKey, executionInterval } = getSecrets(chain);

@@ -1,8 +1,78 @@
-import { Account, Chain, Client, Transport, type Address, type Hex } from "viem";
 import { VaultV2CapType } from "@morpho-org/blue-api-sdk";
+import {
+  Account,
+  Chain,
+  Client,
+  Transport,
+  type Address,
+  type Hex,
+  decodeAbiParameters,
+  encodeAbiParameters,
+  keccak256,
+} from "viem";
+
 import { apiSdk } from "../api/index.js";
-import type { MarketV1CapAPIData, MarketV1Data, VaultV2Data } from "./types";
+
 import { marketV1CapId } from "./capsIds.js";
+import type { MarketV1CapAPIData, MarketV1Data, VaultV2Data } from "./types";
+
+function marketUniqueKeyFromParams(params: {
+  loanToken: Address;
+  collateralToken: Address;
+  oracle: Address;
+  irm: Address;
+  lltv: bigint;
+}): Hex {
+  const encoded = encodeAbiParameters(
+    [
+      { type: "address", name: "loanToken" },
+      { type: "address", name: "collateralToken" },
+      { type: "address", name: "oracle" },
+      { type: "address", name: "irm" },
+      { type: "uint256", name: "lltv" },
+    ],
+    [params.loanToken, params.collateralToken, params.oracle, params.irm, params.lltv],
+  );
+  return keccak256(encoded);
+}
+
+/**
+ * Morpho Vault V2 cap.idData for MarketV1 is ABI-encoded and includes the market params.
+ * The sample you posted decodes as:
+ * (string tag, address adapter, address loanToken, address collateralToken, address oracle, address irm, uint256 lltv)
+ */
+function decodeMarketV1CapIdData(idData: string): {
+  tag: string;
+  adapter: Address;
+  params: {
+    loanToken: Address;
+    collateralToken: Address;
+    oracle: Address;
+    irm: Address;
+    lltv: bigint;
+  };
+} {
+  const hex = idData as Hex;
+
+  const [tag, adapter, loanToken, collateralToken, oracle, irm, lltv] = decodeAbiParameters(
+    [
+      { type: "string", name: "tag" },
+      { type: "address", name: "adapter" },
+      { type: "address", name: "loanToken" },
+      { type: "address", name: "collateralToken" },
+      { type: "address", name: "oracle" },
+      { type: "address", name: "irm" },
+      { type: "uint256", name: "lltv" },
+    ],
+    hex,
+  ) as unknown as [string, Address, Address, Address, Address, Address, bigint];
+
+  return {
+    tag,
+    adapter,
+    params: { loanToken, collateralToken, oracle, irm, lltv },
+  };
+}
 
 export async function fetchVaultData(
   address: Address,
@@ -23,6 +93,8 @@ export async function fetchVaultData(
       relativeCap: BigInt(capItem.relativeCap ?? "0"),
     };
   });
+
+  console.log("marketV1Caps", marketV1Caps);
 
   const adapters = vaultV2ByAddress?.adapters?.items ?? [];
   const totalAssets = BigInt(vaultV2ByAddress?.totalAssets ?? "0");
@@ -74,9 +146,16 @@ async function fetchMarketV1Data(
   );
 
   if (missingCaps.length > 0) {
+    // FIX: getMissingMarketsData expects market.uniqueKey, not cap.id.
+    // Derive uniqueKeys from cap.idData by decoding market params, then hashing into uniqueKey.
+    const missingUniqueKeys: Hex[] = missingCaps.map((cap) => {
+      const decoded = decodeMarketV1CapIdData(cap.idData);
+      return marketUniqueKeyFromParams(decoded.params);
+    });
+
     const missingMarkets = await getMissingMarketsData(
       client,
-      missingCaps.map((cap) => cap.id),
+      missingUniqueKeys,
       adapterAddress,
       marketV1Caps,
     );
