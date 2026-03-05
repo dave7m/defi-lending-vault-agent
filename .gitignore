@@ -20,3 +20,11 @@ yarn-error.log*
 .env
 
 .vscode
+
+.idea
+
+.pnpm-store
+
+python/.venv
+
+python/app/__pycache__
