@@ -7,12 +7,18 @@ BIPS_DENOMINATOR = 10_000
 def static_allocation_policy(snapshot: dict[str, Any]) -> dict[str, int]:
     market_ids = [m["marketId"].lower() for m in snapshot["markets"]]
 
-    # Example: first active market gets 9000, idle gets 1000
     if not market_ids:
         return {IDLE_KEY: BIPS_DENOMINATOR}
 
+    if len(market_ids) == 1:
+        return {
+            market_ids[0]: 9000,
+            IDLE_KEY: 1000,
+        }
+
     return {
-        market_ids[0]: 9000,
+        market_ids[0]: 4500,
+        market_ids[1]: 4500,
         IDLE_KEY: 1000,
     }
 
