@@ -1,5 +1,9 @@
+import "dotenv/config";
+
 export const MORPHO_GRAPHQL_URL = "https://api.morpho.org/graphql";
 export const MORPHO_CHAIN_ID = 8453;
+export const MORPHO_DEFAULT_VAULT_ADDRESS =
+  process.env[`VAULT_WHITELIST_${MORPHO_CHAIN_ID}`]?.split(",")[0]?.trim() ?? undefined;
 
 export const MORPHO_MARKET_IDS = [
   "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137",
