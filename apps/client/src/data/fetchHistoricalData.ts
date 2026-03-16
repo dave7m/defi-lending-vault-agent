@@ -2,8 +2,19 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { buildHistoricalDataset, type WindowConfig } from "./buildHistoricalDataset.js";
-import { MORPHO_CHAIN_ID, MORPHO_MARKET_IDS, type MorphoMarketId } from "./marketIds.js";
-import { fetchMarketHistory, type MarketHistoryInterval } from "./morphoGraphqlClient.js";
+import { buildHistoricalSnapshots } from "./buildHistoricalSnapshots.js";
+import {
+  MORPHO_CHAIN_ID,
+  MORPHO_DEFAULT_VAULT_ADDRESS,
+  MORPHO_MARKET_IDS,
+  type MorphoMarketId,
+} from "./marketIds.js";
+import {
+  fetchMarketHistory,
+  fetchVaultReallocates,
+  fetchVaultV2State,
+  type MarketHistoryInterval,
+} from "./morphoGraphqlClient.js";
 import {
   normalizeHistoricalData,
   type HistoricalSeriesByField,
@@ -20,12 +31,14 @@ const DATASET_OUTPUT_PATH = path.resolve(
   process.cwd(),
   "python/data/raw/morpho_market_dataset.json",
 );
+const SNAPSHOTS_OUTPUT_PATH = path.resolve(process.cwd(), "python/data/raw/morpho_snapshots.json");
 
 interface CliOptions {
   months?: number;
   start?: string;
   end?: string;
   interval: MarketHistoryInterval;
+  vaultAddress?: string;
 }
 
 interface PersistedMarketHistory {
@@ -37,6 +50,7 @@ interface PersistedMarketHistory {
 async function main() {
   const cliOptions = parseCliArgs(process.argv.slice(2));
   const window = resolveWindow(cliOptions);
+  const vaultAddress = resolveVaultAddress(cliOptions);
 
   const markets = Object.fromEntries(
     await Promise.all(
@@ -54,13 +68,27 @@ async function main() {
     markets,
   };
   const dataset = buildHistoricalDataset(markets, window);
+  const vaultState = await fetchVaultV2State(vaultAddress);
+  const allocationHistory = (await fetchVaultReallocates(vaultAddress)).filter((entry) =>
+    MORPHO_MARKET_IDS.includes(entry.marketId as MorphoMarketId),
+  );
+  const snapshots = buildHistoricalSnapshots({
+    dataset,
+    vaultAddress,
+    currentTotalAssets: vaultState.totalAssets,
+    currentAllocations: vaultState.marketAllocations,
+    allocationHistory,
+    assetDecimals: vaultState.assetDecimals,
+  });
 
   await mkdir(path.dirname(HISTORY_OUTPUT_PATH), { recursive: true });
   await writeFile(HISTORY_OUTPUT_PATH, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
   await writeFile(DATASET_OUTPUT_PATH, `${JSON.stringify(dataset, null, 2)}\n`, "utf8");
+  await writeFile(SNAPSHOTS_OUTPUT_PATH, `${JSON.stringify(snapshots, null, 2)}\n`, "utf8");
 
   console.log(`Historical market data saved to ${HISTORY_OUTPUT_PATH}`);
   console.log(`Historical dataset saved to ${DATASET_OUTPUT_PATH}`);
+  console.log(`Historical snapshots saved to ${SNAPSHOTS_OUTPUT_PATH}`);
 }
 
 async function fetchMarketHistoricalData(
@@ -127,6 +155,9 @@ function parseCliArgs(argv: string[]): CliOptions {
       case "--interval":
         options.interval = parseInterval(value);
         break;
+      case "--vault":
+        options.vaultAddress = value;
+        break;
       default:
         throw new Error(`Unknown argument: ${arg}`);
     }
@@ -135,6 +166,18 @@ function parseCliArgs(argv: string[]): CliOptions {
   }
 
   return options;
+}
+
+function resolveVaultAddress(options: CliOptions): string {
+  const vaultAddress = options.vaultAddress ?? MORPHO_DEFAULT_VAULT_ADDRESS;
+
+  if (!vaultAddress) {
+    throw new Error(
+      "Missing vault address. Pass --vault or set VAULT_WHITELIST_8453 in the environment.",
+    );
+  }
+
+  return vaultAddress;
 }
 
 function resolveWindow(options: CliOptions): WindowConfig {

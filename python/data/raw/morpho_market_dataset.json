@@ -1,37 +1,11 @@
 {
   "chainId": 8453,
   "window": {
-    "startTimestamp": 1765883172,
-    "endTimestamp": 1773659172,
+    "startTimestamp": 1765886758,
+    "endTimestamp": 1773662758,
     "interval": "HOUR"
   },
   "rows": [
-    {
-      "timestamp": 1765886400,
-      "markets": {
-        "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137": {
-          "supplyApyBips": 621,
-          "borrowApyBips": 703,
-          "utilizationBips": 8869,
-          "totalSupplyAssets": "2256873153941",
-          "totalBorrowAssets": "2001656665701"
-        },
-        "0x8793cf302b8ffd655ab97bd1c695dbd967807e8367a65cb2f4edaf1380ba1bda": {
-          "supplyApyBips": 540,
-          "borrowApyBips": 606,
-          "utilizationBips": 8937,
-          "totalSupplyAssets": "29576952293698",
-          "totalBorrowAssets": "26432327576694"
-        },
-        "0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836": {
-          "supplyApyBips": 540,
-          "borrowApyBips": 624,
-          "utilizationBips": 8692,
-          "totalSupplyAssets": "1134407226381530",
-          "totalBorrowAssets": "986059439535826"
-        }
-      }
-    },
     {
       "timestamp": 1765890000,
       "markets": {
@@ -56167,14 +56141,40 @@
       }
     },
     {
-      "timestamp": 1773659109,
+      "timestamp": 1773662400,
       "markets": {
         "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137": {
           "supplyApyBips": 472,
           "borrowApyBips": 524,
           "utilizationBips": 9023,
-          "totalSupplyAssets": "3472958003420",
-          "totalBorrowAssets": "3133599685199"
+          "totalSupplyAssets": "3472974714778",
+          "totalBorrowAssets": "3133616396557"
+        },
+        "0x8793cf302b8ffd655ab97bd1c695dbd967807e8367a65cb2f4edaf1380ba1bda": {
+          "supplyApyBips": 368,
+          "borrowApyBips": 410,
+          "utilizationBips": 8990,
+          "totalSupplyAssets": "54904087765189",
+          "totalBorrowAssets": "49357649595276"
+        },
+        "0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836": {
+          "supplyApyBips": 368,
+          "borrowApyBips": 413,
+          "utilizationBips": 8919,
+          "totalSupplyAssets": "1084125118754001",
+          "totalBorrowAssets": "966921797517423"
+        }
+      }
+    },
+    {
+      "timestamp": 1773662715,
+      "markets": {
+        "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137": {
+          "supplyApyBips": 472,
+          "borrowApyBips": 524,
+          "utilizationBips": 9023,
+          "totalSupplyAssets": "3472976314425",
+          "totalBorrowAssets": "3133617996204"
         },
         "0x8793cf302b8ffd655ab97bd1c695dbd967807e8367a65cb2f4edaf1380ba1bda": {
           "supplyApyBips": null,
@@ -56193,7 +56193,7 @@
       }
     },
     {
-      "timestamp": 1773659161,
+      "timestamp": 1773662731,
       "markets": {
         "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137": {
           "supplyApyBips": null,
@@ -56203,11 +56203,11 @@
           "totalBorrowAssets": null
         },
         "0x8793cf302b8ffd655ab97bd1c695dbd967807e8367a65cb2f4edaf1380ba1bda": {
-          "supplyApyBips": 367,
+          "supplyApyBips": 368,
           "borrowApyBips": 410,
-          "utilizationBips": 8982,
-          "totalSupplyAssets": "54911236179861",
-          "totalBorrowAssets": "49318945505844"
+          "utilizationBips": 8990,
+          "totalSupplyAssets": "54904303407241",
+          "totalBorrowAssets": "49357626025806"
         },
         "0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836": {
           "supplyApyBips": null,
@@ -56219,7 +56219,7 @@
       }
     },
     {
-      "timestamp": 1773659165,
+      "timestamp": 1773662745,
       "markets": {
         "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137": {
           "supplyApyBips": null,
@@ -56238,9 +56238,9 @@
         "0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836": {
           "supplyApyBips": 368,
           "borrowApyBips": 413,
-          "utilizationBips": 8914,
-          "totalSupplyAssets": "1084673225657080",
-          "totalBorrowAssets": "966882301202147"
+          "utilizationBips": 8917,
+          "totalSupplyAssets": "1084118869995522",
+          "totalBorrowAssets": "966700594349913"
         }
       }
     }

@@ -16,6 +16,19 @@ export interface MarketHistoryResult {
   borrowAssets: MarketHistoryPoint[];
 }
 
+export interface VaultV2StateResult {
+  vaultAddress: string;
+  totalAssets: string;
+  assetDecimals?: number;
+  marketAllocations: Record<string, string>;
+}
+
+export interface VaultReallocateResult {
+  timestamp: number;
+  marketId: string;
+  assets: string;
+}
+
 interface GraphQLErrorItem {
   message?: string;
 }
@@ -50,6 +63,59 @@ interface MarketHistoryQueryData {
       borrowAssets: RawMarketHistoryPoint[] | null;
       utilization: RawMarketHistoryPoint[] | null;
     } | null;
+  } | null;
+}
+
+interface VaultV2StateQueryData {
+  vaultV2ByAddress: {
+    address: string;
+    totalAssets: number | string | null;
+    asset: {
+      decimals: number | null;
+    } | null;
+    adapters: {
+      items:
+        | {
+            address: string;
+            type: string;
+          }[]
+        | null;
+    } | null;
+  } | null;
+}
+
+interface MarketPositionsQueryData {
+  marketPositions: {
+    items:
+      | {
+          state: {
+            supplyAssets: number | string | null;
+          } | null;
+          market: {
+            uniqueKey: string;
+          };
+        }[]
+      | null;
+  };
+}
+
+interface VaultReallocatesQueryData {
+  vaultReallocates: {
+    items: VaultReallocateQueryItem[] | null;
+    pageInfo: {
+      countTotal: number;
+      count: number;
+      skip: number;
+      limit: number;
+    } | null;
+  };
+}
+
+interface VaultReallocateQueryItem {
+  timestamp: number | string;
+  assets: number | string;
+  market: {
+    uniqueKey: string;
   } | null;
 }
 
@@ -97,6 +163,65 @@ const MARKET_HISTORY_QUERY = `
   }
 `;
 
+const VAULT_V2_STATE_QUERY = `
+  query VaultV2State($address: String!, $chainId: Int!) {
+    vaultV2ByAddress(address: $address, chainId: $chainId) {
+      address
+      totalAssets
+      asset {
+        decimals
+      }
+      adapters {
+        items {
+          address
+          type
+        }
+      }
+    }
+  }
+`;
+
+const MARKET_V1_ADAPTER_POSITIONS_QUERY = `
+  query MarketV1AdapterPositions($address: String!, $chainId: Int!) {
+    marketPositions(where: { userAddress_in: [$address], chainId_in: [$chainId] }) {
+      items {
+        state {
+          supplyAssets
+        }
+        market {
+          uniqueKey
+        }
+      }
+    }
+  }
+`;
+
+const VAULT_REALLOCATES_QUERY = `
+  query VaultReallocates($vaultAddress: String!, $first: Int!, $skip: Int!) {
+    vaultReallocates(
+      first: $first
+      skip: $skip
+      orderBy: Timestamp
+      orderDirection: Asc
+      where: { vaultAddress_in: [$vaultAddress] }
+    ) {
+      items {
+        timestamp
+        assets
+        market {
+          uniqueKey
+        }
+      }
+      pageInfo {
+        countTotal
+        count
+        skip
+        limit
+      }
+    }
+  }
+`;
+
 const MAX_RETRIES = 3;
 const RETRY_BASE_DELAY_MS = 500;
 
@@ -139,6 +264,63 @@ export async function fetchMarketHistory(
     supplyAssets: parseSeries(market.historicalState.supplyAssets),
     borrowAssets: parseSeries(market.historicalState.borrowAssets),
   };
+}
+
+export async function fetchVaultV2State(address: string): Promise<VaultV2StateResult> {
+  const response = await graphqlRequestWithRetry<VaultV2StateQueryData>({
+    query: VAULT_V2_STATE_QUERY,
+    variables: {
+      address,
+      chainId: MORPHO_CHAIN_ID,
+    },
+  });
+
+  const vault = response.vaultV2ByAddress;
+
+  if (!vault) {
+    throw new Error(`Morpho vault not found for address ${address}`);
+  }
+
+  const marketV1Adapter = (vault.adapters?.items ?? []).find(
+    (adapter) => adapter.type === "MorphoMarketV1",
+  );
+
+  const marketAllocations = marketV1Adapter
+    ? await fetchMarketV1AdapterAllocations(marketV1Adapter.address)
+    : {};
+
+  return {
+    vaultAddress: vault.address,
+    totalAssets: parseScalar(vault.totalAssets ?? "0"),
+    ...(vault.asset?.decimals == null ? {} : { assetDecimals: vault.asset.decimals }),
+    marketAllocations,
+  };
+}
+
+export async function fetchVaultReallocates(
+  vaultAddress: string,
+): Promise<VaultReallocateResult[]> {
+  const items = await paginatedItems<VaultReallocateQueryItem>({
+    query: VAULT_REALLOCATES_QUERY,
+    variables: { vaultAddress },
+    connectionKey: "vaultReallocates",
+  });
+
+  return items.flatMap((item) => {
+    const marketId = item.market?.uniqueKey;
+
+    if (!marketId) {
+      return [];
+    }
+
+    return [
+      {
+        timestamp: parseNumber(item.timestamp, "vault reallocate timestamp"),
+        marketId,
+        assets: parseScalar(item.assets),
+      },
+    ];
+  });
 }
 
 async function graphqlRequestWithRetry<TData>({
@@ -214,6 +396,65 @@ async function graphqlRequest<TData>({
   }
 
   return payload.data;
+}
+
+async function fetchMarketV1AdapterAllocations(
+  adapterAddress: string,
+): Promise<Record<string, string>> {
+  const response = await graphqlRequestWithRetry<MarketPositionsQueryData>({
+    query: MARKET_V1_ADAPTER_POSITIONS_QUERY,
+    variables: {
+      address: adapterAddress,
+      chainId: MORPHO_CHAIN_ID,
+    },
+  });
+
+  return Object.fromEntries(
+    (response.marketPositions.items ?? []).map((position) => [
+      position.market.uniqueKey,
+      parseScalar(position.state?.supplyAssets ?? "0"),
+    ]),
+  );
+}
+
+async function paginatedItems<TItem>({
+  query,
+  variables,
+  connectionKey,
+}: {
+  query: string;
+  variables: Record<string, unknown>;
+  connectionKey: string;
+}): Promise<TItem[]> {
+  const pageSize = 200;
+  const items: TItem[] = [];
+  let skip = 0;
+  let countTotal = 0;
+
+  do {
+    const response = await graphqlRequestWithRetry<
+      Record<string, { items: TItem[] | null; pageInfo: { countTotal: number } | null }>
+    >({
+      query,
+      variables: {
+        ...variables,
+        first: pageSize,
+        skip,
+      },
+    });
+
+    const connection = response[connectionKey];
+
+    if (!connection) {
+      throw new Error(`Morpho GraphQL response missing connection ${connectionKey}`);
+    }
+
+    items.push(...(connection.items ?? []));
+    countTotal = connection.pageInfo?.countTotal ?? items.length;
+    skip += pageSize;
+  } while (items.length < countTotal);
+
+  return items;
 }
 
 function parseSeries(points: RawMarketHistoryPoint[] | null): MarketHistoryPoint[] {
