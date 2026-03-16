@@ -1,54 +1,27 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException
 
-
-class MarketSnapshot(BaseModel):
-    marketId: str
-    supplyApyBips: int
-    borrowApyBips: int
-    utilizationBips: int
-    totalSupplyAssets: str
-    totalBorrowAssets: str
-    vaultAllocationAssets: str
-
-class Snapshot(BaseModel):
-    chainId: int
-    vaultAddress: str
-    timestamp: int
-    gasPriceWei: str
-    markets: list[MarketSnapshot]
-    assetDecimals: int | None = None
-    totalAssets: str
-    perMarketCurrentAssets: dict[str, str]
-
-
-class Plan(BaseModel):
-    targetWeightsBips: dict[str, int]
+from .policy import compute_target_weights
+from .schemas import Plan, Snapshot
+from .validation import validate_target_weights
 
 app = FastAPI()
+
 
 @app.get("/health")
 def health() -> dict[str, bool]:
     return {"ok": True}
 
 
-IDLE_KEY = "0xidle"
-BIPS_DENOMINATOR = 10_000
 @app.post("/plan", response_model=Plan)
 def plan(snapshot: Snapshot) -> Plan:
-    n_markets = len(snapshot.markets)
-    n_buckets = n_markets + 1  # markets + idle
+    try:
+        target_weights_bips = compute_target_weights(snapshot)
 
-    base_weight = BIPS_DENOMINATOR // n_buckets
-    assigned = 0
+        valid_market_ids = {market.marketId.lower() for market in snapshot.markets}
+        validate_target_weights(target_weights_bips, valid_market_ids)
 
-    target_weights_bips: dict[str, int] = {}
-
-    # TODO: Instead of even distribution, use model.
-    # evenly distributed across markets (+ idle)
-    for market in snapshot.markets:
-        target_weights_bips[market.marketId] = base_weight
-        assigned += base_weight
-    target_weights_bips[IDLE_KEY] = BIPS_DENOMINATOR - assigned
-
-    return Plan(targetWeightsBips=target_weights_bips)
+        return Plan(targetWeightsBips=target_weights_bips)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Internal policy error: {exc}") from exc
