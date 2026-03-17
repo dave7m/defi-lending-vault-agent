@@ -27,7 +27,6 @@ export class SmokeTestReallocate implements Strategy {
     const dest = markets.find(
       (m) =>
         m.id !== source.id &&
-        m.vaultAssets === 0n &&
         m.caps.absolute > 0n &&
         m.caps.absolute > m.vaultAssets,
     );

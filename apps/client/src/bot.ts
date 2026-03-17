@@ -42,8 +42,8 @@ export class ReallocationBot {
       console.error("Error fetching vaults data", error);
       return;
     }
-    console.log(vaultsData);
-    console.log(vaultsData.map((d) => d.marketsV1Data.markets));
+    // console.log(vaultsData);
+    // console.log(vaultsData.map((d) => d.marketsV1Data.markets));
 
     await Promise.all(
       vaultsData.map(async (vaultData) => {

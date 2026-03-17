@@ -94,7 +94,7 @@ export async function fetchVaultData(
     };
   });
 
-  console.log("marketV1Caps", marketV1Caps);
+  // console.log("marketV1Caps", marketV1Caps);
 
   const adapters = vaultV2ByAddress?.adapters?.items ?? [];
   const totalAssets = BigInt(vaultV2ByAddress?.totalAssets ?? "0");
