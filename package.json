@@ -9,7 +9,8 @@
     "build:config": "pnpm --filter @vault-v2-reallocation-bot/config build",
     "test:strategies": "vitest strategies",
     "test:execution": "vitest execution",
-    "reallocate": "pnpm build:config && tsx apps/client/src/script.ts --env-file=.env"
+    "reallocate": "pnpm build:config && tsx apps/client/src/script.ts --env-file=.env",
+    "historical:fetch": "tsx apps/client/src/data/fetchHistoricalData.ts"
   },
   "lint-staged": {
     "*.ts": [
