@@ -20,9 +20,18 @@ export interface MarketDatasetRow {
   totalBorrowAssets: string | null;
 }
 
+export interface GasSnapshot {
+  blockNumber: number | null;
+  baseFeePerGasWei: string | null;
+  priorityFeePerGasWeiP50: string | null;
+  gasPriceWeiP50: string | null;
+  gasPriceGweiP50: number | null;
+}
+
 export interface DatasetTimestampRow {
   timestamp: number;
   markets: Record<string, MarketDatasetRow>;
+  gas: GasSnapshot | null;
 }
 
 export interface HistoricalDataset {
@@ -43,11 +52,13 @@ export interface AlignedMarketRow {
 export function buildHistoricalDataset(
   markets: Record<string, HistoricalSeriesByField>,
   window: WindowConfig,
+  gasByTimestamp: Map<number, GasSnapshot> = new Map(),
 ): HistoricalDataset {
   const timestamps = collectUnionTimestamps(markets);
   const marketIndexes = Object.fromEntries(
     Object.entries(markets).map(([marketId, seriesByField]) => [marketId, buildValueIndexes(seriesByField)]),
   );
+
   const rows = timestamps.map((timestamp) => ({
     timestamp,
     markets: Object.fromEntries(
@@ -56,6 +67,7 @@ export function buildHistoricalDataset(
         buildMarketDatasetRow(valueIndexes, timestamp),
       ]),
     ),
+    gas: gasByTimestamp.get(timestamp) ?? null,
   }));
 
   return {
