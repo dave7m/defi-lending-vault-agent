@@ -76,7 +76,7 @@ function decodeMarketV1CapIdData(idData: string): {
 
 export async function fetchVaultData(
   address: Address,
-  client: Client<Transport, Chain, Account>,
+  client: Client<Transport, Chain, Account | undefined>,
 ): Promise<VaultV2Data> {
   const { vaultV2ByAddress } = await apiSdk.getVaultsV2BasicData({
     chainId: client.chain.id,
@@ -135,7 +135,7 @@ export async function fetchVaultData(
 /// MARKET V1
 
 async function fetchMarketV1Data(
-  client: Client<Transport, Chain, Account>,
+  client: Client<Transport, Chain, Account | undefined>,
   adapterAddress: Address,
   marketV1Caps: MarketV1CapAPIData[],
 ): Promise<MarketV1Data[]> {
@@ -166,7 +166,7 @@ async function fetchMarketV1Data(
 }
 
 async function getAdapterMarkets(
-  client: Client<Transport, Chain, Account>,
+  client: Client<Transport, Chain, Account | undefined>,
   adapterAddress: Address,
   marketV1Caps: MarketV1CapAPIData[],
 ): Promise<MarketV1Data[]> {
@@ -214,7 +214,7 @@ async function getAdapterMarkets(
 }
 
 async function getMissingMarketsData(
-  client: Client<Transport, Chain, Account>,
+  client: Client<Transport, Chain, Account | undefined>,
   ids: Hex[],
   adapterAddress: Address,
   marketV1Caps: MarketV1CapAPIData[],

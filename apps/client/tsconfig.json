@@ -2,7 +2,7 @@
   "extends": "../../tsconfig",
   "compilerOptions": {
     "noEmit": false,
-    "outDir": "./dist"
+    "outDir": "./dist",
   },
   "include": ["./**/*.ts"],
   "exclude": ["node_modules"]

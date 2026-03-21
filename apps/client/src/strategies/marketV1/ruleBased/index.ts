@@ -8,7 +8,8 @@ const BIPS_DENOMINATOR = 10_000n;
 // Portfolio controls
 const IDLE_WEIGHT_BIPS = 1_000n; // 10% idle
 const MIN_DELTA_BIPS = 10n; // 0.1%
-const REBALANCE_THRESHOLD_BIPS = 50n; // 0.5%
+const REBALANCE_THRESHOLD_BIPS = 200n // 2.0%
+const REBALANCE_COOLDOWN_SECONDS = 6 * 60 * 60; // 6 hours
 
 // Market IDs
 const MARKET_IDS = {
@@ -27,7 +28,7 @@ const MAX_WEIGHT_BIPS_BY_MARKET: Record<string, bigint> = {
 type RuleMode = "apyChasing" | "apyTvl" | "balanced";
 
 export class RuleBasedStrategy implements Strategy {
-  constructor(private readonly mode: RuleMode = "balanced") {}
+  constructor(private readonly mode: RuleMode = "apyChasing") {}
 
   findReallocation(vaultData: VaultV2Data) {
     const markets = vaultData.marketsV1Data.markets.filter((m) => m.caps.absolute > 0n);
