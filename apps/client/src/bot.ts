@@ -69,7 +69,7 @@ export class ReallocationBot {
           // TX EXECUTION
           this.logReallocationPlan(vaultData, reallocation);
 
-          await writeContract(client, {
+          const txHash = await writeContract(client, {
             address: vaultData.vaultAddress,
             abi: vaultV2Abi,
             functionName: "multicall",
@@ -77,6 +77,7 @@ export class ReallocationBot {
           });
 
           console.log(`Reallocated on ${vaultData.vaultAddress}`);
+          console.log(`Transaction hash: ${txHash}`);
         } catch (error) {
           console.log(`Failed to reallocate on ${vaultData.vaultAddress}`);
           console.error("reallocation error", error);
