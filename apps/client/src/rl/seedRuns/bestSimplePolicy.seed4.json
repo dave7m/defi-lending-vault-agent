@@ -1,0 +1,40 @@
+{
+  "kind": "simple-linear-policy-search",
+  "seed": 4,
+  "featureNames": [
+    "supplyApy",
+    "borrowApy",
+    "utilization",
+    "logTotalSupply",
+    "logTotalBorrow",
+    "currentWeight"
+  ],
+  "weights": [
+    -0.4133617718227187,
+    0.5670314143115449,
+    0.707794516095292,
+    -0.7521403305153642,
+    -0.11684076279213812,
+    0.9049203252826336
+  ],
+  "bias": -0.35811831873805167,
+  "metrics": {
+    "trainReward": 755.113085056601,
+    "valReward": 229.30050905380406,
+    "testReward": 185.77956025552623,
+    "trainFinalAssets": 100755.121214,
+    "valFinalAssets": 100229.308309,
+    "testFinalAssets": 100185.789089,
+    "trainGas": 0.023193,
+    "valGas": 0.023677,
+    "testGas": 0.058935,
+    "trainRebalances": 5,
+    "valRebalances": 2,
+    "testRebalances": 5
+  },
+  "splitPaths": {
+    "train": "C:\\Users\\PC\\Desktop\\Master Project\\defi-lending-vault-agent\\apps\\client\\src\\data\\splits\\train.json",
+    "val": "C:\\Users\\PC\\Desktop\\Master Project\\defi-lending-vault-agent\\apps\\client\\src\\data\\splits\\val.json",
+    "test": "C:\\Users\\PC\\Desktop\\Master Project\\defi-lending-vault-agent\\apps\\client\\src\\data\\splits\\test.json"
+  }
+}
