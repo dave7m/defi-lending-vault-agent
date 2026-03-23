@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 IDLE_KEY = "0xidle"
@@ -65,3 +67,33 @@ def compute_reward(
         "idle_weight_bips": idle_weight,
         "turnover_bips": turnover_bips,
     }
+
+
+@dataclass(frozen=True)
+class RewardBreakdown:
+    reward: Decimal
+    earned_yield: Decimal
+    gas_cost: Decimal
+    turnover_penalty: Decimal
+
+    def to_dict(self) -> dict[str, float]:
+        return {
+            "reward": float(self.reward),
+            "earned_yield": float(self.earned_yield),
+            "gas_cost": float(self.gas_cost),
+            "turnover_penalty": float(self.turnover_penalty),
+        }
+
+
+def compute_simulator_reward(
+    earned_yield: Decimal,
+    gas_cost: Decimal,
+    turnover_penalty: Decimal,
+) -> RewardBreakdown:
+    reward = earned_yield - gas_cost - turnover_penalty
+    return RewardBreakdown(
+        reward=reward,
+        earned_yield=earned_yield,
+        gas_cost=gas_cost,
+        turnover_penalty=turnover_penalty,
+    )

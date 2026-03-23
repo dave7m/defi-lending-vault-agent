@@ -1,37 +1,96 @@
 from __future__ import annotations
 
-import json
+import os
+import sys
 from pathlib import Path
+
+THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+PACKAGE_ROOT = os.path.dirname(THIS_DIR)
+PACKAGE_ROOT_PATH = Path(PACKAGE_ROOT)
+if sys.path and os.path.abspath(sys.path[0]) == THIS_DIR:
+    sys.path.pop(0)
+if PACKAGE_ROOT not in sys.path:
+    sys.path.insert(0, PACKAGE_ROOT)
 
 import torch
 
-from baselines import rule_based_policy
-from ml_dataset import build_transition_dataset
-from td3bc import TD3BCAgent
-from transitions import build_transitions
+try:
+    from .dataset import load_transition_records, save_transition_records
+    from .ml_dataset import build_transition_dataset_splits
+    from .simulator import MarketDrivenVaultSimulator
+    from .td3bc import TD3BCAgent
+    from .transitions import (
+        generate_transition_rollout,
+        make_yield_chasing_policy,
+        resolve_initial_weights,
+    )
+    from .types import KNOWN_MARKET_IDS
+except ImportError:
+    import sys
 
-
-def load_mock_snapshots() -> list[dict]:
-    with open("../data/raw/mock_snapshots.json", "r", encoding="utf-8") as f:
-        return json.load(f)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from training.dataset import load_transition_records, save_transition_records
+    from training.ml_dataset import build_transition_dataset_splits
+    from training.simulator import MarketDrivenVaultSimulator
+    from training.td3bc import TD3BCAgent
+    from training.transitions import (
+        generate_transition_rollout,
+        make_yield_chasing_policy,
+        resolve_initial_weights,
+    )
+    from training.types import KNOWN_MARKET_IDS
 
 
 def ensure_processed_dir() -> Path:
-    out_dir = Path("../data/processed")
+    out_dir = PACKAGE_ROOT_PATH / "data" / "processed"
     out_dir.mkdir(parents=True, exist_ok=True)
     return out_dir
 
 
-def main() -> None:
-    snapshots = load_mock_snapshots()
-    transitions = build_transitions(snapshots, policy_fn=rule_based_policy)
-    dataset = build_transition_dataset(transitions)
+def load_or_generate_transition_payload() -> dict:
+    processed_dir = ensure_processed_dir()
+    transition_path = processed_dir / "morpho_market_transitions.json"
 
-    states = torch.tensor(dataset.states, dtype=torch.float32)
-    actions = torch.tensor(dataset.actions, dtype=torch.float32)
-    rewards = torch.tensor(dataset.rewards, dtype=torch.float32).unsqueeze(-1)
-    next_states = torch.tensor(dataset.next_states, dtype=torch.float32)
-    dones = torch.tensor(dataset.dones, dtype=torch.float32).unsqueeze(-1)
+    if transition_path.exists():
+        return load_transition_records(transition_path)
+
+    raw_dataset_path = PACKAGE_ROOT_PATH / "data" / "raw" / "morpho_market_dataset.json"
+    simulator = MarketDrivenVaultSimulator.from_json_dataset(
+        raw_dataset_path,
+        market_ids=KNOWN_MARKET_IDS,
+        initial_total_assets="1000000",
+    )
+    initial_weights = resolve_initial_weights(KNOWN_MARKET_IDS, setup="equal_weight")
+    rollout = generate_transition_rollout(
+        simulator=simulator,
+        policy_fn=make_yield_chasing_policy(),
+        initial_total_assets="1000000",
+        initial_weights_bips=initial_weights,
+    )
+    payload = {
+        "source_dataset": str(raw_dataset_path),
+        "behavior_policy": "yield_chasing",
+        "initial_setup": "equal_weight",
+        "initial_total_assets": "1000000",
+        "initial_market_weights_bips": initial_weights,
+        "state_feature_names": rollout.state_feature_names,
+        "action_feature_names": rollout.action_feature_names,
+        "diagnostics": rollout.diagnostics,
+        "transitions": rollout.transitions,
+    }
+    save_transition_records(transition_path, payload)
+    return payload
+
+
+def main() -> None:
+    transition_payload = load_or_generate_transition_payload()
+    dataset_splits = build_transition_dataset_splits(transition_payload)
+
+    states = torch.tensor(dataset_splits.train.states, dtype=torch.float32)
+    actions = torch.tensor(dataset_splits.train.actions, dtype=torch.float32)
+    rewards = torch.tensor(dataset_splits.train.rewards, dtype=torch.float32).unsqueeze(-1)
+    next_states = torch.tensor(dataset_splits.train.next_states, dtype=torch.float32)
+    dones = torch.tensor(dataset_splits.train.dones, dtype=torch.float32).unsqueeze(-1)
 
     state_dim = states.shape[1]
     action_dim = actions.shape[1]
