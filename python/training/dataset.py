@@ -29,6 +29,20 @@ class HistoricalSnapshot:
     markets: list[HistoricalMarketSnapshot]
 
 
+@dataclass
+class MarketDatasetWindow:
+    start_timestamp: int
+    end_timestamp: int
+    interval: str
+
+
+@dataclass
+class MarketDataset:
+    chain_id: int
+    window: MarketDatasetWindow
+    rows: list[dict[str, Any]]
+
+
 def parse_snapshot(raw: dict[str, Any]) -> HistoricalSnapshot:
     markets = [
         HistoricalMarketSnapshot(
@@ -69,6 +83,60 @@ def load_snapshots_from_json(path: str | Path) -> list[HistoricalSnapshot]:
     snapshots = [parse_snapshot(item) for item in raw_data]
     snapshots.sort(key=lambda s: s.timestamp)
     return snapshots
+
+
+def load_market_dataset_from_json(path: str | Path) -> MarketDataset:
+    path = Path(path)
+
+    with path.open("r", encoding="utf-8") as f:
+        raw_data = json.load(f)
+
+    if not isinstance(raw_data, dict):
+        raise ValueError("Expected market dataset JSON to contain an object")
+
+    rows = raw_data.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Expected market dataset JSON to contain non-empty rows")
+
+    rows = sorted(rows, key=lambda row: int(row["timestamp"]))
+
+    window = raw_data.get("window", {})
+    return MarketDataset(
+        chain_id=int(raw_data.get("chainId", 0)),
+        window=MarketDatasetWindow(
+            start_timestamp=int(window.get("startTimestamp", rows[0]["timestamp"])),
+            end_timestamp=int(window.get("endTimestamp", rows[-1]["timestamp"])),
+            interval=str(window.get("interval", "UNKNOWN")),
+        ),
+        rows=rows,
+    )
+
+
+def load_transition_records(path: str | Path) -> dict[str, Any]:
+    path = Path(path)
+
+    with path.open("r", encoding="utf-8") as f:
+        raw_data = json.load(f)
+
+    if isinstance(raw_data, list):
+        return {"transitions": raw_data}
+
+    if not isinstance(raw_data, dict):
+        raise ValueError("Expected transition dataset JSON to be a list or object")
+
+    transitions = raw_data.get("transitions")
+    if not isinstance(transitions, list):
+        raise ValueError("Transition dataset JSON must contain a transitions list")
+
+    return raw_data
+
+
+def save_transition_records(path: str | Path, payload: dict[str, Any]) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
 
 
 def save_snapshots_to_json(path: str | Path, snapshots: list[HistoricalSnapshot]) -> None:
