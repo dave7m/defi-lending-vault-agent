@@ -160,7 +160,7 @@ class TD3BCAgent:
         self.actor.train()
         return action.cpu()
 
-    def save(self, path: str) -> None:
+    def save(self, path: str, metadata: dict | None = None) -> None:
         torch.save(
             {
                 "actor": self.actor.state_dict(),
@@ -169,9 +169,18 @@ class TD3BCAgent:
                 "actor_target": self.actor_target.state_dict(),
                 "critic1_target": self.critic1_target.state_dict(),
                 "critic2_target": self.critic2_target.state_dict(),
+                "metadata": metadata or {},
             },
             path,
         )
+
+    def load_state_dicts(self, checkpoint: dict) -> None:
+        self.actor.load_state_dict(checkpoint["actor"])
+        self.critic1.load_state_dict(checkpoint["critic1"])
+        self.critic2.load_state_dict(checkpoint["critic2"])
+        self.actor_target.load_state_dict(checkpoint["actor_target"])
+        self.critic1_target.load_state_dict(checkpoint["critic1_target"])
+        self.critic2_target.load_state_dict(checkpoint["critic2_target"])
 
     def _soft_update(self, source: nn.Module, target: nn.Module) -> None:
         for src_param, tgt_param in zip(source.parameters(), target.parameters()):
