@@ -1,63 +1,251 @@
 from __future__ import annotations
 
-from typing import Any, Callable
+"""Backtesting helpers built on the same MarketDrivenVaultSimulator used for training."""
 
-from reward import compute_reward
+import csv
+import json
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from statistics import mean, pstdev
+from typing import Any, Callable, Mapping, Sequence
 
-PolicyFn = Callable[[dict[str, Any]], dict[str, int]]
+from .dataset import load_market_dataset_from_json, load_transition_records
+from .ml_dataset import chronological_split_transitions
+from .simulator import MarketDrivenVaultSimulator, load_market_timeline
+from .types import KNOWN_MARKET_IDS, SimulatorState
+
+PolicyFn = Callable[[SimulatorState], Mapping[str, int]]
+
+
+@dataclass(frozen=True)
+class BacktestArtifacts:
+    policy_name: str
+    metrics: dict[str, Any]
+    trajectory: list[dict[str, Any]]
+
+
+def create_simulator_from_dataset(
+    dataset_path: str | Path,
+    *,
+    market_ids: Sequence[str] | None = None,
+    initial_total_assets: Decimal | int | float | str = "1000000",
+) -> MarketDrivenVaultSimulator:
+    return MarketDrivenVaultSimulator.from_json_dataset(
+        dataset_path,
+        market_ids=market_ids or KNOWN_MARKET_IDS,
+        initial_total_assets=initial_total_assets,
+    )
+
+
+def build_test_window_simulator(
+    dataset_path: str | Path,
+    transitions_path: str | Path,
+    *,
+    market_ids: Sequence[str] | None = None,
+    initial_total_assets: Decimal | int | float | str = "1000000",
+    train_ratio: float = 0.70,
+    val_ratio: float = 0.15,
+    test_ratio: float = 0.15,
+) -> tuple[MarketDrivenVaultSimulator, dict[str, Any]]:
+    timeline = load_market_timeline(dataset_path, market_ids=market_ids or KNOWN_MARKET_IDS)
+    payload = load_transition_records(transitions_path)
+    _, _, test_transitions = chronological_split_transitions(
+        payload,
+        train_ratio=train_ratio,
+        val_ratio=val_ratio,
+        test_ratio=test_ratio,
+    )
+    if not test_transitions:
+        raise ValueError("test split is empty")
+
+    start_timestamp = int(test_transitions[0]["timestamp"])
+    end_timestamp = int(test_transitions[-1]["next_timestamp"])
+    window_timeline = [
+        timestep
+        for timestep in timeline
+        if start_timestamp <= timestep.timestamp <= end_timestamp
+    ]
+    if len(window_timeline) < 2:
+        raise ValueError("test window must contain at least two timesteps")
+
+    simulator = MarketDrivenVaultSimulator(
+        timeline=window_timeline,
+        market_ids=market_ids or KNOWN_MARKET_IDS,
+        initial_total_assets=initial_total_assets,
+    )
+    metadata = {
+        "source_dataset": str(Path(dataset_path)),
+        "source_transitions": str(Path(transitions_path)),
+        "simulator_core": simulator.__class__.__name__,
+        "window": {
+            "start_timestamp": start_timestamp,
+            "end_timestamp": end_timestamp,
+            "num_timesteps": len(window_timeline),
+            "num_transitions": len(test_transitions),
+        },
+    }
+    return simulator, metadata
+
+
+def _compute_max_drawdown(total_assets_path: Sequence[float]) -> float:
+    if not total_assets_path:
+        return 0.0
+
+    peak = total_assets_path[0]
+    max_drawdown = 0.0
+    for value in total_assets_path:
+        peak = max(peak, value)
+        if peak > 0:
+            max_drawdown = max(max_drawdown, (peak - value) / peak)
+    return max_drawdown
 
 
 def run_backtest(
-    snapshots: list[dict[str, Any]],
+    simulator: MarketDrivenVaultSimulator,
     policy_fn: PolicyFn,
+    *,
     policy_name: str,
-) -> dict[str, Any]:
-    if not snapshots:
-        return {
-            "policy_name": policy_name,
-            "num_steps": 0,
-            "average_reward": 0.0,
-            "total_reward": 0.0,
-            "average_idle_weight_bips": 0.0,
-            "average_weighted_utilization_bips": 0.0,
-            "average_turnover_bips": 0.0,
-            "history": [],
+    initial_total_assets: Decimal | int | float | str | None = None,
+    initial_weights_bips: Mapping[str, int] | None = None,
+) -> BacktestArtifacts:
+    initial_state = simulator.reset(
+        initial_total_assets=initial_total_assets,
+        initial_weights_bips=initial_weights_bips,
+    )
+    initial_total_assets_decimal = initial_state.total_assets
+
+    rewards: list[float] = []
+    trajectory = [
+        {
+            "timestamp": initial_state.timestamp,
+            "total_assets": float(initial_state.total_assets),
+            "idle_assets": float(initial_state.idle_assets),
+            "reward": 0.0,
+            "turnover_assets": 0.0,
+            "turnover_bips": 0,
+            "gas_cost": 0.0,
+            "transaction_cost": 0.0,
+            "reallocated": False,
         }
+    ]
+    total_turnover_assets = 0.0
+    total_turnover_bips = 0
+    total_gas_cost = 0.0
+    num_reallocations = 0
 
-    history: list[dict[str, Any]] = []
-    previous_weights: dict[str, int] | None = None
+    while not simulator.is_done:
+        state = simulator.state
+        action = dict(policy_fn(state))
+        next_state, reward, _, info = simulator.step(action)
+        rewards.append(float(reward))
+        total_turnover_assets += float(info["turnover_assets"])
+        total_turnover_bips += int(info["turnover_bips"])
+        total_gas_cost += float(info["gas_cost"])
+        num_reallocations += 0 if info["noop"] else 1
 
-    for snapshot in snapshots:
-        weights = policy_fn(snapshot)
-        reward_info = compute_reward(snapshot, weights, previous_weights)
-
-        history.append(
+        trajectory.append(
             {
-                "timestamp": snapshot["timestamp"],
-                "weights": weights,
-                **reward_info,
+                "timestamp": next_state.timestamp,
+                "total_assets": float(next_state.total_assets),
+                "idle_assets": float(next_state.idle_assets),
+                "reward": float(reward),
+                "turnover_assets": float(info["turnover_assets"]),
+                "turnover_bips": int(info["turnover_bips"]),
+                "gas_cost": float(info["gas_cost"]),
+                "transaction_cost": float(info["transaction_cost"]),
+                "reallocated": not info["noop"],
             }
         )
 
-        previous_weights = weights
+    final_total_assets = float(simulator.state.total_assets)
+    total_assets_path = [float(row["total_assets"]) for row in trajectory]
+    reward_std = pstdev(rewards) if len(rewards) > 1 else 0.0
+    sharpe_like_ratio = 0.0
+    if reward_std > 0:
+        sharpe_like_ratio = mean(rewards) / reward_std
 
-    num_steps = len(history)
-    total_reward = sum(step["reward"] for step in history)
-    average_reward = total_reward / num_steps
-
-    average_idle_weight_bips = sum(step["idle_weight_bips"] for step in history) / num_steps
-    average_weighted_utilization_bips = (
-        sum(step["weighted_utilization_bips"] for step in history) / num_steps
-    )
-    average_turnover_bips = sum(step["turnover_bips"] for step in history) / num_steps
-
-    return {
+    metrics = {
         "policy_name": policy_name,
-        "num_steps": num_steps,
-        "average_reward": average_reward,
-        "total_reward": total_reward,
-        "average_idle_weight_bips": average_idle_weight_bips,
-        "average_weighted_utilization_bips": average_weighted_utilization_bips,
-        "average_turnover_bips": average_turnover_bips,
-        "history": history,
+        "simulator_core": simulator.__class__.__name__,
+        "num_steps": len(rewards),
+        "initial_total_assets": float(initial_total_assets_decimal),
+        "final_total_assets": final_total_assets,
+        "cumulative_return": (
+            final_total_assets / float(initial_total_assets_decimal) - 1.0
+            if initial_total_assets_decimal > 0
+            else 0.0
+        ),
+        "mean_hourly_reward": mean(rewards) if rewards else 0.0,
+        "total_turnover_assets": total_turnover_assets,
+        "total_turnover_bips": total_turnover_bips,
+        "number_of_reallocations": num_reallocations,
+        "total_gas_cost": total_gas_cost,
+        "max_drawdown": _compute_max_drawdown(total_assets_path),
+        "sharpe_like_ratio": sharpe_like_ratio,
+    }
+    return BacktestArtifacts(
+        policy_name=policy_name,
+        metrics=metrics,
+        trajectory=trajectory,
+    )
+
+
+def compare_policies(
+    simulator_factory: Callable[[], MarketDrivenVaultSimulator],
+    policies: Mapping[str, PolicyFn],
+    *,
+    initial_total_assets: Decimal | int | float | str = "1000000",
+    initial_weights_bips: Mapping[str, int] | None = None,
+) -> dict[str, BacktestArtifacts]:
+    results: dict[str, BacktestArtifacts] = {}
+    for policy_name, policy_fn in policies.items():
+        results[policy_name] = run_backtest(
+            simulator_factory(),
+            policy_fn,
+            policy_name=policy_name,
+            initial_total_assets=initial_total_assets,
+            initial_weights_bips=initial_weights_bips,
+        )
+    return results
+
+
+def write_evaluation_summary(
+    output_path: str | Path,
+    *,
+    metadata: Mapping[str, Any],
+    results: Mapping[str, BacktestArtifacts],
+) -> None:
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "metadata": dict(metadata),
+        "policies": {name: artifact.metrics for name, artifact in results.items()},
+    }
+    with path.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2)
+
+
+def write_trajectory_csv(output_path: str | Path, artifact: BacktestArtifacts) -> None:
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not artifact.trajectory:
+        return
+
+    fieldnames = list(artifact.trajectory[0].keys())
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(artifact.trajectory)
+
+
+def describe_market_dataset(dataset_path: str | Path) -> dict[str, Any]:
+    dataset = load_market_dataset_from_json(dataset_path)
+    return {
+        "chain_id": dataset.chain_id,
+        "window": {
+            "start_timestamp": dataset.window.start_timestamp,
+            "end_timestamp": dataset.window.end_timestamp,
+            "interval": dataset.window.interval,
+        },
     }
