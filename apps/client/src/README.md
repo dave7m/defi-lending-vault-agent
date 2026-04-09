@@ -155,7 +155,7 @@ Bot will:
 
 **Config**
 
-strategy: "smokeTest"
+strategy: "static"
 
 **Rule-Based Allocation**
 
@@ -398,7 +398,7 @@ pythonAgent.plan_error fetch failed
 
 Fix:
 
-strategy: "smokeTest" // or ruleBased
+strategy: "static" // or ruleBased
 
 **🧭 15. Strategy Modes**
 
