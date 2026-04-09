@@ -1,2 +1,0 @@
-IDLE_KEY = "0xidle"
-BIPS_DENOMINATOR = 10_000
