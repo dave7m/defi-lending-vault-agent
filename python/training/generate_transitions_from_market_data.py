@@ -25,27 +25,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-try:
-    from .dataset import load_market_dataset_from_json, save_transition_records
-    from .simulator import MarketDrivenVaultSimulator
-    from .transitions import (
-        generate_transition_rollout,
-        resolve_behavior_policy,
-        resolve_initial_weights,
-    )
-    from .types import KNOWN_MARKET_IDS
-except ImportError:
-    import sys
+from .dataset import load_market_dataset_from_json, save_transition_records
+from .simulator import MarketDrivenVaultSimulator
+from .transitions import (
+    generate_transition_rollout,
+    resolve_behavior_policy,
+    resolve_initial_weights,
+)
+from .types import KNOWN_MARKET_IDS
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from training.dataset import load_market_dataset_from_json, save_transition_records
-    from training.simulator import MarketDrivenVaultSimulator
-    from training.transitions import (
-        generate_transition_rollout,
-        resolve_behavior_policy,
-        resolve_initial_weights,
-    )
-    from training.types import KNOWN_MARKET_IDS
 
 
 def parse_args() -> argparse.Namespace:

@@ -9,14 +9,19 @@ from typing import Any, Callable, Mapping, Sequence
 import torch
 
 from .normalize import NormalizationStats, normalize_vector
-from .simulator import _normalize_market_id
+from .policy_runtime import (
+    action_vector_to_target_weights,
+    build_simulator_state_from_snapshot,
+    normalize_market_id,
+    validate_target_weights,
+)
 from .td3bc import TD3BCAgent
 from .transitions import (
     make_equal_weight_policy,
     make_noop_policy,
     state_to_vector,
 )
-from .types import BIPS_DENOMINATOR, IDLE_KEY, KNOWN_MARKET_IDS, SimulatorState
+from .types import BIPS_DENOMINATOR, IDLE_KEY, SimulatorState
 
 PolicyFn = Callable[[SimulatorState], Mapping[str, int]]
 
@@ -28,7 +33,7 @@ def _normalize_market_weights(
     normalized = {market_id: 0 for market_id in market_ids}
     total = 0
     for market_id, weight in weights.items():
-        normalized_market_id = _normalize_market_id(market_id)
+        normalized_market_id = normalize_market_id(market_id)
         if normalized_market_id == IDLE_KEY:
             continue
         if normalized_market_id not in normalized:
@@ -38,30 +43,6 @@ def _normalize_market_weights(
     if total > BIPS_DENOMINATOR:
         raise ValueError("policy output exceeds 10_000 bips")
     return normalized
-
-
-def _action_vector_to_weights(
-    action_vector: Sequence[float],
-    market_ids: Sequence[str],
-) -> dict[str, int]:
-    if len(action_vector) != len(market_ids) + 1:
-        raise ValueError("action vector dimension does not match market ids + idle sleeve")
-
-    clipped = [max(float(value), 0.0) for value in action_vector]
-    total = sum(clipped)
-    if total <= 0:
-        return {market_id: 0 for market_id in market_ids}
-
-    normalized = [value / total for value in clipped]
-    raw_bips = [int(value * BIPS_DENOMINATOR) for value in normalized]
-    remainder = BIPS_DENOMINATOR - sum(raw_bips)
-    raw_bips[-1] += remainder
-
-    market_weights = {
-        market_id: raw_bips[index]
-        for index, market_id in enumerate(market_ids)
-    }
-    return _normalize_market_weights(market_weights, market_ids)
 
 
 def make_rule_based_policy(idle_weight_bips: int = 1000) -> PolicyFn:
@@ -112,13 +93,87 @@ class TD3BCPolicyAdapter:
     agent: TD3BCAgent
     state_stats: NormalizationStats
     market_ids: list[str]
+    state_dim: int
+    action_dim: int
+    state_feature_names: list[str]
+    action_feature_names: list[str]
 
     def __call__(self, state: SimulatorState) -> dict[str, int]:
+        target_weights = self.predict_target_weights_for_state(state)
+        return {market_id: target_weights[market_id] for market_id in self.market_ids}
+
+    def predict_target_weights(self, snapshot: Any) -> dict[str, int]:
+        state = build_simulator_state_from_snapshot(snapshot, self.market_ids)
+        return self.predict_target_weights_for_state(state)
+
+    def predict_target_weights_for_state(self, state: SimulatorState) -> dict[str, int]:
         raw_state = state_to_vector(state, self.market_ids)
+        if len(raw_state) != self.state_dim:
+            raise ValueError(
+                f"state vector dimension mismatch: expected {self.state_dim}, got {len(raw_state)}"
+            )
         normalized_state = normalize_vector(raw_state, self.state_stats)
         state_tensor = torch.tensor([normalized_state], dtype=torch.float32)
         action_vector = self.agent.act(state_tensor)[0].tolist()
-        return _action_vector_to_weights(action_vector, self.market_ids)
+        if len(action_vector) != self.action_dim:
+            raise ValueError(
+                f"action vector dimension mismatch: expected {self.action_dim}, got {len(action_vector)}"
+            )
+        target_weights = action_vector_to_target_weights(action_vector, self.market_ids)
+        validate_target_weights(target_weights, set(self.market_ids))
+        return target_weights
+
+
+def _require_checkpoint_metadata(
+    checkpoint: Mapping[str, Any],
+) -> tuple[NormalizationStats, list[str], int, int, list[str], list[str]]:
+    metadata = checkpoint.get("metadata", {})
+    if not isinstance(metadata, dict):
+        raise ValueError("checkpoint metadata is missing or malformed")
+
+    state_stats_payload = metadata.get("train_state_stats")
+    if not isinstance(state_stats_payload, dict):
+        raise ValueError("checkpoint metadata is missing train_state_stats")
+
+    state_dim = metadata.get("state_dim")
+    action_dim = metadata.get("action_dim")
+    if not isinstance(state_dim, int) or state_dim <= 0:
+        raise ValueError("checkpoint metadata is missing a valid state_dim")
+    if not isinstance(action_dim, int) or action_dim <= 0:
+        raise ValueError("checkpoint metadata is missing a valid action_dim")
+
+    market_ids_payload = metadata.get("market_ids")
+    if not isinstance(market_ids_payload, Sequence) or isinstance(market_ids_payload, (str, bytes)):
+        raise ValueError("checkpoint metadata is missing market_ids")
+    market_ids = [normalize_market_id(str(market_id)) for market_id in market_ids_payload]
+    if len(market_ids) != action_dim - 1:
+        raise ValueError("checkpoint market_ids length must equal action_dim - 1")
+    if len(set(market_ids)) != len(market_ids):
+        raise ValueError("checkpoint market_ids must be unique")
+
+    mean = state_stats_payload.get("mean")
+    std = state_stats_payload.get("std")
+    if not isinstance(mean, Sequence) or not isinstance(std, Sequence):
+        raise ValueError("checkpoint train_state_stats must contain mean and std sequences")
+    if len(mean) != state_dim or len(std) != state_dim:
+        raise ValueError("checkpoint normalization stats do not match state_dim")
+    if any(float(value) <= 0 for value in std):
+        raise ValueError("checkpoint normalization std values must be positive")
+    state_stats = NormalizationStats(
+        mean=[float(value) for value in mean],
+        std=[float(value) for value in std],
+    )
+
+    state_feature_names_payload = metadata.get("state_feature_names", [])
+    action_feature_names_payload = metadata.get("action_feature_names", [])
+    state_feature_names = [str(name) for name in state_feature_names_payload]
+    action_feature_names = [str(name) for name in action_feature_names_payload]
+    if state_feature_names and len(state_feature_names) != state_dim:
+        raise ValueError("checkpoint state_feature_names length does not match state_dim")
+    if action_feature_names and len(action_feature_names) != action_dim:
+        raise ValueError("checkpoint action_feature_names length does not match action_dim")
+
+    return state_stats, market_ids, state_dim, action_dim, state_feature_names, action_feature_names
 
 
 def load_td3bc_policy(
@@ -127,24 +182,19 @@ def load_td3bc_policy(
     device: str = "cpu",
 ) -> TD3BCPolicyAdapter:
     checkpoint = torch.load(checkpoint_path, map_location=device)
-    metadata = checkpoint.get("metadata", {})
-    state_stats_payload = metadata.get("train_state_stats")
-    if not isinstance(state_stats_payload, dict):
-        raise ValueError("checkpoint metadata is missing train_state_stats")
+    (
+        state_stats,
+        market_ids,
+        state_dim,
+        action_dim,
+        state_feature_names,
+        action_feature_names,
+    ) = _require_checkpoint_metadata(checkpoint)
 
-    market_ids = metadata.get("market_ids", list(KNOWN_MARKET_IDS))
-    state_dim = int(
-        metadata.get(
-            "state_dim",
-            checkpoint["actor"]["net.0.weight"].shape[1],
-        )
-    )
-    action_dim = int(
-        metadata.get(
-            "action_dim",
-            checkpoint["actor"]["net.4.bias"].shape[0],
-        )
-    )
+    if state_dim != checkpoint["actor"]["net.0.weight"].shape[1]:
+        raise ValueError("checkpoint actor input dimension does not match metadata state_dim")
+    if action_dim != checkpoint["actor"]["net.4.bias"].shape[0]:
+        raise ValueError("checkpoint actor output dimension does not match metadata action_dim")
 
     agent = TD3BCAgent(
         state_dim=state_dim,
@@ -152,12 +202,12 @@ def load_td3bc_policy(
         device=device,
     )
     agent.load_state_dicts(checkpoint)
-    state_stats = NormalizationStats(
-        mean=list(state_stats_payload["mean"]),
-        std=list(state_stats_payload["std"]),
-    )
     return TD3BCPolicyAdapter(
         agent=agent,
         state_stats=state_stats,
-        market_ids=[str(market_id).lower() for market_id in market_ids],
+        market_ids=market_ids,
+        state_dim=state_dim,
+        action_dim=action_dim,
+        state_feature_names=state_feature_names,
+        action_feature_names=action_feature_names,
     )

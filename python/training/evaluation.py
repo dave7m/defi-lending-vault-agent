@@ -15,24 +15,15 @@ if sys.path and os.path.abspath(sys.path[0]) == THIS_DIR:
 if PACKAGE_ROOT not in sys.path:
     sys.path.insert(0, PACKAGE_ROOT)
 
-try:
-    from .backtest import (
-        build_test_window_simulator,
-        compare_policies,
-        describe_market_dataset,
-        write_evaluation_summary,
-        write_trajectory_csv,
-    )
-    from .policies import build_baseline_policies, load_td3bc_policy
-except ImportError:
-    from training.backtest import (
-        build_test_window_simulator,
-        compare_policies,
-        describe_market_dataset,
-        write_evaluation_summary,
-        write_trajectory_csv,
-    )
-    from training.policies import build_baseline_policies, load_td3bc_policy
+from .backtest import (
+    build_test_window_simulator,
+    compare_policies,
+    describe_market_dataset,
+    write_evaluation_summary,
+    write_trajectory_csv,
+)
+from .policies import build_baseline_policies, load_td3bc_policy
+
 
 
 def evaluate_policies(
