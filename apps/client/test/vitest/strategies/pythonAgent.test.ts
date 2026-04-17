@@ -149,7 +149,7 @@ describe("pythonAgent strategy", () => {
       mockPolicyUrlAndGas(baseUrl);
 
       const { PythonAgentStrategy } = await import(
-        "../../../src/strategies/marketV1/pythonAgent/index.js"
+        "../../../src/strategies/marketV1/rl/index.js"
       );
 
       const dummyClient = {} as any;
@@ -191,7 +191,7 @@ describe("pythonAgent strategy", () => {
       mockPolicyUrlAndGas(baseUrl);
 
       const { PythonAgentStrategy } = await import(
-        "../../../src/strategies/marketV1/pythonAgent/index.js"
+        "../../../src/strategies/marketV1/rl/index.js"
       );
 
       const dummyClient = {} as any;
@@ -229,7 +229,7 @@ describe("pythonAgent strategy", () => {
       mockPolicyUrlAndGas(baseUrl);
 
       const { PythonAgentStrategy } = await import(
-        "../../../src/strategies/marketV1/pythonAgent/index.js"
+        "../../../src/strategies/marketV1/rl/index.js"
       );
 
       const dummyClient = {} as any;

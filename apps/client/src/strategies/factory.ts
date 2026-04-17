@@ -1,9 +1,9 @@
 import type { StrategyName } from "@vault-v2-reallocation-bot/config";
 import type { Chain, Client, Transport } from "viem";
 
-import { PythonAgentStrategy } from "./marketV1/pythonAgent";
 import { StaticStrategy } from "./marketV1/static";
 import { RuleBasedStrategy } from "./marketV1/ruleBased";
+import { RLStrategy } from "./marketV1/rl";
 import type { Strategy } from "./strategy";
 
 /**
@@ -22,8 +22,8 @@ export function createStrategy(
       return new StaticStrategy();
     case "ruleBased":
       return new RuleBasedStrategy();
-    case "pythonAgent":
-      return new PythonAgentStrategy(client);
+    case "rl":
+      return new RLStrategy(client);
     default:
       throw new Error(`Unknown strategy: ${strategyName}`);
   }

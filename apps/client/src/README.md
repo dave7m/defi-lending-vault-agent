@@ -98,12 +98,10 @@ Fix:
 
 **Required (Base chain: 8453)**
 
-You provided:
-
-\$env:BASE_RPC_URL="<https://mainnet.base.org>"  
-\$env:TEST_VAULT_ADDRESS="0xaaaC7eaa39A1Ca1520306d440A0494e9Ad24D3cC"  
-\$env:EXECUTION_INTERVAL_8453="60"  
-\$env:REALLOCATOR_PRIVATE_KEY_8453="f7d4d272e6b6f1826665ab024bd852bf4563685f6e907eadbb94b84606a32130"
+$env:BASE_RPC_URL="<https://mainnet.base.org>"  
+$env:TEST_VAULT_ADDRESS="0xaaaC7eaa39A1Ca1520306d440A0494e9Ad24D3cC"  
+$env:EXECUTION_INTERVAL_8453="60"  
+$env:REALLOCATOR_PRIVATE_KEY_8453="0xf7d4d272e6b6f1826665ab024bd852bf4563685f6e907eadbb94b84606a32130"
 
 **Expected .env format**
 

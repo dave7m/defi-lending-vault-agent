@@ -1,6 +1,6 @@
 import type { Address, Chain, Hex } from "viem";
 
-export type StrategyName = "static" | "ruleBased" | "pythonAgent";
+export type StrategyName = "static" | "ruleBased" | "rl";
 
 export interface ChainConfig {
   chain: Chain;
