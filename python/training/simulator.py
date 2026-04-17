@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
-from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from .policy_runtime import compute_weights_from_assets, normalize_market_id, to_decimal, to_int
 from .reward import RewardBreakdown, compute_simulator_reward
 from .types import (
     BIPS_DENOMINATOR,
@@ -21,32 +22,6 @@ from .types import (
 )
 
 TOLERANCE = Decimal("1e-12")
-
-
-def _to_decimal(value: Decimal | int | float | str) -> Decimal:
-    """
-    Converts inputs into Decimal
-    :param value: Decimal | int | float | str
-    :return: Decimal
-    """
-    if isinstance(value, Decimal):
-        return value
-    if value is None or value == "":
-        return DECIMAL_ZERO
-    try:
-        return Decimal(str(value))
-    except InvalidOperation:
-        return DECIMAL_ZERO
-
-
-def _normalize_market_id(market_id: str) -> str:
-    return market_id.lower()
-
-
-def _to_int(value: Any, default: int = 0) -> int:
-    if value is None:
-        return default
-    return int(value)
 
 
 def load_market_timeline(
@@ -77,7 +52,7 @@ def load_market_timeline(
         raise ValueError("market timeline source does not contain any rows")
 
     ordered_market_ids = [
-        _normalize_market_id(market_id) for market_id in (market_ids or KNOWN_MARKET_IDS)
+        normalize_market_id(market_id) for market_id in (market_ids or KNOWN_MARKET_IDS)
     ]
 
     timeline: list[MarketTimestep] = []
@@ -87,12 +62,12 @@ def load_market_timeline(
 
         if isinstance(raw_markets, dict):
             normalized_markets = {
-                _normalize_market_id(market_id): payload
+                normalize_market_id(market_id): payload
                 for market_id, payload in raw_markets.items()
             }
         else:
             normalized_markets = {
-                _normalize_market_id(market["marketId"]): market for market in raw_markets
+                normalize_market_id(market["marketId"]): market for market in raw_markets
             }
 
         features_by_market: dict[str, MarketFeatures] = {}
@@ -105,11 +80,11 @@ def load_market_timeline(
 
             features_by_market[market_id] = MarketFeatures(
                 market_id=market_id,
-                supply_apy_bips=_to_int(raw_market.get("supplyApyBips", 0)),
-                borrow_apy_bips=_to_int(raw_market.get("borrowApyBips", 0)),
-                utilization_bips=_to_int(raw_market.get("utilizationBips", 0)),
-                total_supply_assets=_to_decimal(raw_market.get("totalSupplyAssets", "0")),
-                total_borrow_assets=_to_decimal(raw_market.get("totalBorrowAssets", "0")),
+                supply_apy_bips=to_int(raw_market.get("supplyApyBips", 0)),
+                borrow_apy_bips=to_int(raw_market.get("borrowApyBips", 0)),
+                utilization_bips=to_int(raw_market.get("utilizationBips", 0)),
+                total_supply_assets=to_decimal(raw_market.get("totalSupplyAssets", "0")),
+                total_borrow_assets=to_decimal(raw_market.get("totalBorrowAssets", "0")),
             )
 
         timeline.append(
@@ -150,10 +125,10 @@ class MarketDrivenVaultSimulator:
 
         self.timeline = list(timeline)
         self.market_ids = [
-            _normalize_market_id(market_id)
+            normalize_market_id(market_id)
             for market_id in (market_ids or list(self.timeline[0].markets.keys()))
         ]
-        self.initial_total_assets = _to_decimal(initial_total_assets)
+        self.initial_total_assets = to_decimal(initial_total_assets)
         self.gas_model = gas_model or GasModelConfig()
         self.reward_config = reward_config or RewardConfig()
         self._index = 0
@@ -199,7 +174,7 @@ class MarketDrivenVaultSimulator:
         if start_index < 0 or start_index >= len(self.timeline):
             raise IndexError("start_index is outside the timeline bounds")
 
-        total_assets = _to_decimal(
+        total_assets = to_decimal(
             self.initial_total_assets if initial_total_assets is None else initial_total_assets
         )
         if total_assets < DECIMAL_ZERO:
@@ -407,7 +382,7 @@ class MarketDrivenVaultSimulator:
         total_market_weight = 0
 
         for market_id, weight in raw_weights.items():
-            normalized_market_id = _normalize_market_id(market_id)
+            normalized_market_id = normalize_market_id(market_id)
             if normalized_market_id == IDLE_KEY:
                 raise ValueError("idle weight is implicit and must not be provided in targetWeightsBips")
             if normalized_market_id not in normalized:
@@ -441,7 +416,7 @@ class MarketDrivenVaultSimulator:
             idle_assets=idle_assets,
             idle_weight_bips=weights[IDLE_KEY],
             per_market_current_assets={
-                market_id: _to_decimal(per_market_assets[market_id]) for market_id in self.market_ids
+                market_id: to_decimal(per_market_assets[market_id]) for market_id in self.market_ids
             },
             per_market_current_weights_bips={
                 market_id: weights[market_id] for market_id in self.market_ids
@@ -457,26 +432,12 @@ class MarketDrivenVaultSimulator:
         idle_assets: Decimal,
         per_market_assets: Mapping[str, Decimal],
     ) -> dict[str, int]:
-        if total_assets <= DECIMAL_ZERO:
-            return {market_id: 0 for market_id in [*self.market_ids, IDLE_KEY]}
-
-        weights: dict[str, int] = {}
-        assigned = 0
-        for market_id in self.market_ids:
-            ratio = per_market_assets[market_id] / total_assets
-            weight = int(
-                (ratio * Decimal(BIPS_DENOMINATOR)).to_integral_value(rounding=ROUND_FLOOR)
-            )
-            weights[market_id] = weight
-            assigned += weight
-
-        idle_ratio = idle_assets / total_assets
-        idle_weight = int(
-            (idle_ratio * Decimal(BIPS_DENOMINATOR)).to_integral_value(rounding=ROUND_FLOOR)
+        return compute_weights_from_assets(
+            total_assets=total_assets,
+            idle_assets=idle_assets,
+            per_market_assets=per_market_assets,
+            market_ids=self.market_ids,
         )
-        assigned += idle_weight
-        weights[IDLE_KEY] = idle_weight + max(BIPS_DENOMINATOR - assigned, 0)
-        return weights
 
     def _current_weights_with_idle(self, state: SimulatorState) -> dict[str, int]:
         weights = dict(state.per_market_current_weights_bips)
@@ -490,8 +451,8 @@ class MarketDrivenVaultSimulator:
 
         return (
             Decimal(self.gas_model.rebalance_gas_units)
-            * _to_decimal(gas_price)
-            / _to_decimal(self.gas_model.wei_per_asset)
+            * to_decimal(gas_price)
+            / to_decimal(self.gas_model.wei_per_asset)
         )
 
     def _bips_from_ratio(self, ratio: Decimal) -> int:
