@@ -1,5 +1,6 @@
 import { MarketV1Data, ReallocationAction, VaultV2Data } from "../../../utils/types";
 import { Strategy } from "../../strategy";
+import { clampTargetAmountsToVaultCaps } from "../capTargets";
 import { encodeMarketParamsV1 } from "../utils";
 
 type StaticMode = "equal" | "tvlWeighted";
@@ -10,18 +11,11 @@ const ALLOCATABLE_BIPS = BIPS_DENOMINATOR - IDLE_RESERVE_BIPS;
 const MIN_DELTA_BIPS = 10n;
 const REBALANCE_THRESHOLD_BIPS = 50n;
 
-const MARKET_WEIGHT_CAPS_BIPS: Record<string, bigint> = {
-  "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137": 7_000n,
-  "0x8793cf302b8ffd655ab97bd1c695dbd967807e8367a65cb2f4edaf1380ba1bda": 9_000n,
-  "0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836": 9_000n,
-};
-const DEFAULT_MARKET_WEIGHT_CAP_BIPS = 9_000n;
-
 export class StaticStrategy implements Strategy {
   constructor(private readonly mode: StaticMode) {}
 
   findReallocation(vaultData: VaultV2Data) {
-    const markets = vaultData.marketsV1Data.markets.filter((market) => market.caps.absolute > 0n);
+    const markets = vaultData.marketsV1Data.markets;
     if (markets.length === 0) return null;
 
     const totalAllocatedAssets = markets.reduce((sum, market) => sum + market.vaultAssets, 0n);
@@ -34,14 +28,19 @@ export class StaticStrategy implements Strategy {
       this.mode === "equal"
         ? this.buildEqualTargetWeightsBips(markets)
         : this.buildTvlWeightedTargetWeightsBips(markets);
-
-    if (!this.shouldRebalance(markets, totalAllocatableAssets, targetWeightsBips)) return null;
-
-    const targetAmountsAssets = this.computeTargetAmountsAssets(
+    const desiredTargetAmountsAssets = this.computeTargetAmountsAssets(
       markets,
       marketBudgetAssets,
       targetWeightsBips,
     );
+    const targetAmountsAssets = clampTargetAmountsToVaultCaps(
+      markets,
+      totalAllocatableAssets,
+      marketBudgetAssets,
+      desiredTargetAmountsAssets,
+    );
+
+    if (!this.shouldRebalance(markets, totalAllocatableAssets, targetAmountsAssets)) return null;
 
     const allocations: ReallocationAction[] = [];
     const deallocations: ReallocationAction[] = [];
@@ -92,11 +91,10 @@ export class StaticStrategy implements Strategy {
       assigned += weight;
     }
 
-    return this.applyMarketCaps(baseWeights, marketIds);
+    return baseWeights;
   }
 
   private buildTvlWeightedTargetWeightsBips(markets: MarketV1Data[]): Map<string, bigint> {
-    const marketIds = markets.map((market) => market.id.toLowerCase());
     const totalTvl = markets.reduce((sum, market) => sum + market.state.totalSupplyAssets, 0n);
 
     if (totalTvl <= 0n) {
@@ -116,43 +114,7 @@ export class StaticStrategy implements Strategy {
       assigned += weight;
     }
 
-    return this.applyMarketCaps(baseWeights, marketIds);
-  }
-
-  private applyMarketCaps(
-    baseWeights: Map<string, bigint>,
-    orderedMarketIds: string[],
-  ): Map<string, bigint> {
-    const cappedWeights = new Map<string, bigint>();
-    let assigned = 0n;
-
-    for (const marketId of orderedMarketIds) {
-      const desired = baseWeights.get(marketId) ?? 0n;
-      const cap = this.marketWeightCapBips(marketId);
-      const weight = desired > cap ? cap : desired;
-      cappedWeights.set(marketId, weight);
-      assigned += weight;
-    }
-
-    let remainder = ALLOCATABLE_BIPS - assigned;
-    if (remainder <= 0n) return cappedWeights;
-
-    const expandableMarketIds = orderedMarketIds.filter((marketId) => {
-      const current = cappedWeights.get(marketId) ?? 0n;
-      return current < this.marketWeightCapBips(marketId);
-    });
-
-    for (const marketId of expandableMarketIds) {
-      if (remainder <= 0n) break;
-
-      const current = cappedWeights.get(marketId) ?? 0n;
-      const room = this.marketWeightCapBips(marketId) - current;
-      const increment = room < remainder ? room : remainder;
-      cappedWeights.set(marketId, current + increment);
-      remainder -= increment;
-    }
-
-    return cappedWeights;
+    return baseWeights;
   }
 
   private computeTargetAmountsAssets(
@@ -221,9 +183,5 @@ export class StaticStrategy implements Strategy {
 
     const deltaBips = (deltaAssets * BIPS_DENOMINATOR) / totalAllocatableAssets;
     return deltaBips >= MIN_DELTA_BIPS;
-  }
-
-  private marketWeightCapBips(marketId: string): bigint {
-    return MARKET_WEIGHT_CAPS_BIPS[marketId.toLowerCase()] ?? DEFAULT_MARKET_WEIGHT_CAP_BIPS;
   }
 }
