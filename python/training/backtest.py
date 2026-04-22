@@ -10,10 +10,14 @@ from pathlib import Path
 from statistics import mean, pstdev
 from typing import Any, Callable, Mapping, Sequence
 
-from .dataset import load_market_dataset_from_json, load_transition_records
+from .dataset import (
+    load_gas_price_series_from_market_dataset,
+    load_market_dataset_from_json,
+    load_transition_records,
+)
 from .ml_dataset import chronological_split_transitions
 from .simulator import MarketDrivenVaultSimulator, load_market_timeline
-from .types import KNOWN_MARKET_IDS, SimulatorState
+from .types import GasModelConfig, KNOWN_MARKET_IDS, SimulatorState
 
 PolicyFn = Callable[[SimulatorState], Mapping[str, int]]
 
@@ -69,10 +73,16 @@ def build_test_window_simulator(
     if len(window_timeline) < 2:
         raise ValueError("test window must contain at least two timesteps")
 
+    gas_price_by_timestamp = load_gas_price_series_from_market_dataset(dataset_path)
     simulator = MarketDrivenVaultSimulator(
         timeline=window_timeline,
         market_ids=market_ids or KNOWN_MARKET_IDS,
         initial_total_assets=initial_total_assets,
+        gas_model=(
+            GasModelConfig(gas_price_by_timestamp=gas_price_by_timestamp)
+            if gas_price_by_timestamp
+            else None
+        ),
     )
     metadata = {
         "source_dataset": str(Path(dataset_path)),
