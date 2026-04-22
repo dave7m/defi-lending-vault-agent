@@ -27,7 +27,10 @@ from .ml_dataset import build_transition_dataset_splits
 from .simulator import MarketDrivenVaultSimulator
 from .td3bc import TD3BCAgent
 from .transitions import (
+    STATE_SCHEMA_VERSION,
     generate_transition_rollout,
+    get_action_feature_names,
+    get_state_feature_names,
     resolve_behavior_policy,
     resolve_initial_weights,
 )
@@ -57,8 +60,17 @@ def load_or_generate_transition_payload(
     custom_initial_weights_json: str = "",
 ) -> dict[str, Any]:
     transitions_path = Path(transitions_path)
+    expected_state_feature_names = get_state_feature_names(list(KNOWN_MARKET_IDS))
+    expected_action_feature_names = get_action_feature_names(list(KNOWN_MARKET_IDS))
     if transitions_path.exists():
-        return load_transition_records(transitions_path)
+        payload = load_transition_records(transitions_path)
+        validate_transition_payload_compatibility(
+            payload,
+            expected_state_feature_names=expected_state_feature_names,
+            expected_action_feature_names=expected_action_feature_names,
+            transitions_path=transitions_path,
+        )
+        return payload
 
     dataset = load_market_dataset_from_json(dataset_path)
     custom_initial_weights = json.loads(custom_initial_weights_json) if custom_initial_weights_json else None
@@ -90,6 +102,7 @@ def load_or_generate_transition_payload(
         "initial_setup": initial_setup,
         "initial_total_assets": initial_total_assets,
         "initial_market_weights_bips": initial_weights,
+        "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,
         "action_feature_names": rollout.action_feature_names,
         "diagnostics": rollout.diagnostics,
@@ -104,6 +117,92 @@ def compute_validation_policy_loss(agent: TD3BCAgent, states: torch.Tensor, acti
     with torch.no_grad():
         predicted_actions = agent.act(states)
         return float(torch.mean((predicted_actions - actions) ** 2).item())
+
+
+def validate_transition_payload_compatibility(
+    payload: dict[str, Any],
+    *,
+    expected_state_feature_names: list[str],
+    expected_action_feature_names: list[str],
+    transitions_path: str | Path,
+) -> None:
+    actual_state_feature_names = [str(name) for name in payload.get("state_feature_names", [])]
+    actual_action_feature_names = [str(name) for name in payload.get("action_feature_names", [])]
+    actual_schema_version = payload.get("state_schema_version")
+
+    if actual_schema_version != STATE_SCHEMA_VERSION:
+        raise ValueError(
+            f"Transition dataset {transitions_path} is incompatible with the current state schema: "
+            f"expected state_schema_version={STATE_SCHEMA_VERSION}, got {actual_schema_version!r}. "
+            "Regenerate transitions with the current training pipeline."
+        )
+    if actual_state_feature_names != expected_state_feature_names:
+        raise ValueError(
+            f"Transition dataset {transitions_path} has incompatible state_feature_names. "
+            "Regenerate transitions with the current training pipeline."
+        )
+    if actual_action_feature_names != expected_action_feature_names:
+        raise ValueError(
+            f"Transition dataset {transitions_path} has incompatible action_feature_names. "
+            "Regenerate transitions with the current training pipeline."
+        )
+
+
+def iterate_minibatch_indices(
+    dataset_size: int,
+    batch_size: int,
+) -> list[torch.Tensor]:
+    if dataset_size <= 0:
+        raise ValueError("dataset_size must be positive")
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+
+    shuffled_indices = torch.randperm(dataset_size)
+    return [
+        shuffled_indices[start : min(start + batch_size, dataset_size)]
+        for start in range(0, dataset_size, batch_size)
+    ]
+
+
+def should_run_validation(epoch_index: int, num_epochs: int, eval_every: int) -> bool:
+    if eval_every <= 0:
+        raise ValueError("eval_every must be positive")
+    return epoch_index % eval_every == 0 or epoch_index == num_epochs - 1
+
+
+def train_for_epoch(
+    *,
+    agent: TD3BCAgent,
+    train_states: torch.Tensor,
+    train_actions: torch.Tensor,
+    train_rewards: torch.Tensor,
+    train_next_states: torch.Tensor,
+    train_dones: torch.Tensor,
+    batch_size: int,
+) -> dict[str, float]:
+    batch_metrics: list[dict[str, float]] = []
+    for batch_indices in iterate_minibatch_indices(len(train_states), batch_size):
+        batch_metrics.append(
+            agent.train_step(
+                state=train_states[batch_indices],
+                action=train_actions[batch_indices],
+                reward=train_rewards[batch_indices],
+                next_state=train_next_states[batch_indices],
+                done=train_dones[batch_indices],
+            )
+        )
+
+    averaged_metrics: dict[str, float] = {}
+    for metric_name in batch_metrics[0]:
+        finite_values = [
+            float(metrics[metric_name])
+            for metrics in batch_metrics
+            if metrics[metric_name] == metrics[metric_name]
+        ]
+        averaged_metrics[metric_name] = (
+            sum(finite_values) / len(finite_values) if finite_values else float("nan")
+        )
+    return averaged_metrics
 
 
 def parse_args() -> argparse.Namespace:
@@ -141,6 +240,23 @@ def parse_args() -> argparse.Namespace:
         help="Initial simulated vault asset balance.",
     )
     parser.add_argument("--epochs", type=int, default=100, help="Number of TD3-BC training epochs.")
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=64,
+        help="Minibatch size for offline TD3-BC updates.",
+    )
+    parser.add_argument(
+        "--eval-every",
+        type=int,
+        default=1,
+        help="Evaluate validation imitation loss every N epochs and always on the final epoch.",
+    )
+    parser.add_argument(
+        "--save-best-only",
+        action="store_true",
+        help="Persist only the best-validation checkpoint instead of the final training state.",
+    )
     parser.add_argument("--seed", type=int, default=7, help="Deterministic seed.")
     parser.add_argument(
         "--checkpoint-path",
@@ -198,26 +314,32 @@ def main() -> None:
 
     best_validation_loss = float("inf")
     best_checkpoint: dict[str, Any] | None = None
+    final_validation_loss = float("nan")
 
     for epoch in range(args.epochs):
-        metrics = agent.train_step(
-            state=train_states,
-            action=train_actions,
-            reward=train_rewards,
-            next_state=train_next_states,
-            done=train_dones,
+        metrics = train_for_epoch(
+            agent=agent,
+            train_states=train_states,
+            train_actions=train_actions,
+            train_rewards=train_rewards,
+            train_next_states=train_next_states,
+            train_dones=train_dones,
+            batch_size=args.batch_size,
         )
-        validation_loss = compute_validation_policy_loss(agent, val_states, val_actions)
-        if validation_loss < best_validation_loss:
-            best_validation_loss = validation_loss
-            best_checkpoint = {
-                "actor": copy.deepcopy(agent.actor.state_dict()),
-                "critic1": copy.deepcopy(agent.critic1.state_dict()),
-                "critic2": copy.deepcopy(agent.critic2.state_dict()),
-                "actor_target": copy.deepcopy(agent.actor_target.state_dict()),
-                "critic1_target": copy.deepcopy(agent.critic1_target.state_dict()),
-                "critic2_target": copy.deepcopy(agent.critic2_target.state_dict()),
-            }
+        validation_loss = final_validation_loss
+        if should_run_validation(epoch, args.epochs, args.eval_every):
+            validation_loss = compute_validation_policy_loss(agent, val_states, val_actions)
+            final_validation_loss = validation_loss
+            if validation_loss < best_validation_loss:
+                best_validation_loss = validation_loss
+                best_checkpoint = {
+                    "actor": copy.deepcopy(agent.actor.state_dict()),
+                    "critic1": copy.deepcopy(agent.critic1.state_dict()),
+                    "critic2": copy.deepcopy(agent.critic2.state_dict()),
+                    "actor_target": copy.deepcopy(agent.actor_target.state_dict()),
+                    "critic1_target": copy.deepcopy(agent.critic1_target.state_dict()),
+                    "critic2_target": copy.deepcopy(agent.critic2_target.state_dict()),
+                }
 
         if epoch % 25 == 0 or epoch == args.epochs - 1:
             print(
@@ -229,7 +351,7 @@ def main() -> None:
                 f"ValBC {validation_loss:.6f}"
             )
 
-    if best_checkpoint is not None:
+    if args.save_best_only and best_checkpoint is not None:
         agent.load_state_dicts(best_checkpoint)
 
     checkpoint_path = Path(args.checkpoint_path)
@@ -240,6 +362,7 @@ def main() -> None:
             "state_dim": train_states.shape[1],
             "action_dim": train_actions.shape[1],
             "market_ids": list(KNOWN_MARKET_IDS),
+            "state_schema_version": STATE_SCHEMA_VERSION,
             "state_feature_names": transition_payload.get("state_feature_names", []),
             "action_feature_names": transition_payload.get("action_feature_names", []),
             "train_state_stats": {
@@ -247,7 +370,11 @@ def main() -> None:
                 "std": dataset_splits.train.state_stats.std,
             },
             "seed": args.seed,
+            "batch_size": args.batch_size,
+            "eval_every": args.eval_every,
+            "save_best_only": args.save_best_only,
             "best_validation_policy_loss": best_validation_loss,
+            "final_validation_policy_loss": final_validation_loss,
             "simulator_core": transition_payload.get("simulator_core", "MarketDrivenVaultSimulator"),
         },
     )

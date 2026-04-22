@@ -19,7 +19,12 @@ try:
     from training.policies import load_td3bc_policy
     from training.policy_runtime import build_simulator_state_from_snapshot
     from training.td3bc import TD3BCAgent
-    from training.transitions import get_action_feature_names, get_state_feature_names, state_to_vector
+    from training.transitions import (
+        STATE_SCHEMA_VERSION,
+        get_action_feature_names,
+        get_state_feature_names,
+        state_to_vector,
+    )
     from training.types import KNOWN_MARKET_IDS
 
     HAS_TORCH = True
@@ -128,6 +133,7 @@ class LiveLearnedPolicyTest(unittest.TestCase):
                 "state_dim": len(state_feature_names),
                 "action_dim": len(action_feature_names),
                 "market_ids": list(KNOWN_MARKET_IDS),
+                "state_schema_version": STATE_SCHEMA_VERSION,
                 "state_feature_names": state_feature_names,
                 "action_feature_names": action_feature_names,
                 "train_state_stats": {
@@ -154,6 +160,7 @@ class LiveLearnedPolicyTest(unittest.TestCase):
                 "state_dim": len(state_feature_names),
                 "action_dim": len(action_feature_names),
                 "market_ids": list(KNOWN_MARKET_IDS),
+                "state_schema_version": STATE_SCHEMA_VERSION,
                 "state_feature_names": state_feature_names,
                 "action_feature_names": action_feature_names,
             },

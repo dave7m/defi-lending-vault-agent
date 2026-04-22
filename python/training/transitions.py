@@ -18,6 +18,8 @@ except ImportError:
     from types import BIPS_DENOMINATOR, IDLE_KEY, KNOWN_MARKET_IDS, SimulatorState
 
 BehaviorPolicyFn = Callable[[SimulatorState], dict[str, int]]
+STATE_SCHEMA_VERSION = 2
+STATE_GAS_FEATURE_NAME = "gas_price_wei"
 
 STATE_FEATURE_GROUP = (
     "current_assets",
@@ -43,6 +45,7 @@ def get_state_feature_names(market_ids: Sequence[str]) -> list[str]:
         "total_assets",
         "idle_assets",
         "idle_weight",
+        STATE_GAS_FEATURE_NAME,
     ]
 
     for market_id in market_ids:
@@ -66,6 +69,7 @@ def state_to_vector(
         float(state.total_assets),
         float(state.idle_assets),
         state.idle_weight_bips / BIPS_DENOMINATOR,
+        float(state.gas_price_wei),
     ]
 
     for market_id in ordered_market_ids:

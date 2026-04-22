@@ -29,6 +29,22 @@ class BacktestArtifacts:
     trajectory: list[dict[str, Any]]
 
 
+EVALUATION_SUMMARY_FIELDNAMES = [
+    "policy_name",
+    "num_steps",
+    "initial_total_assets",
+    "final_total_assets",
+    "cumulative_return",
+    "mean_hourly_reward",
+    "total_turnover_assets",
+    "total_turnover_bips",
+    "number_of_reallocations",
+    "total_gas_cost",
+    "max_drawdown",
+    "sharpe_like_ratio",
+]
+
+
 def create_simulator_from_dataset(
     dataset_path: str | Path,
     *,
@@ -209,15 +225,31 @@ def compare_policies(
     initial_weights_bips: Mapping[str, int] | None = None,
 ) -> dict[str, BacktestArtifacts]:
     results: dict[str, BacktestArtifacts] = {}
-    for policy_name, policy_fn in policies.items():
-        results[policy_name] = run_backtest(
-            simulator_factory(),
-            policy_fn,
-            policy_name=policy_name,
-            initial_total_assets=initial_total_assets,
-            initial_weights_bips=initial_weights_bips,
-        )
+    try:
+        for policy_name, policy_fn in policies.items():
+            results[policy_name] = run_backtest(
+                simulator_factory(),
+                policy_fn,
+                policy_name=policy_name,
+                initial_total_assets=initial_total_assets,
+                initial_weights_bips=initial_weights_bips,
+            )
+    finally:
+        _close_policy_resources(policies)
     return results
+
+
+def _close_policy_resources(policies: Mapping[str, PolicyFn]) -> None:
+    seen: set[int] = set()
+    for policy in policies.values():
+        close = getattr(policy, "close", None)
+        if close is None:
+            continue
+        identity = id(close)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        close()
 
 
 def write_evaluation_summary(
@@ -234,6 +266,25 @@ def write_evaluation_summary(
     }
     with path.open("w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2)
+
+
+def write_evaluation_summary_csv(
+    output_path: str | Path,
+    *,
+    results: Mapping[str, BacktestArtifacts],
+) -> None:
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=EVALUATION_SUMMARY_FIELDNAMES)
+        writer.writeheader()
+        for policy_name, artifact in results.items():
+            row = {"policy_name": policy_name}
+            for fieldname in EVALUATION_SUMMARY_FIELDNAMES:
+                if fieldname == "policy_name":
+                    continue
+                row[fieldname] = artifact.metrics[fieldname]
+            writer.writerow(row)
 
 
 def write_trajectory_csv(output_path: str | Path, artifact: BacktestArtifacts) -> None:

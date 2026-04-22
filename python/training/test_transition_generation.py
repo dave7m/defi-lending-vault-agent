@@ -53,13 +53,16 @@ class TransitionGenerationTest(unittest.TestCase):
         state_dim = len(self.rollout.state_feature_names)
         action_dim = len(self.rollout.action_feature_names)
 
-        self.assertEqual(state_dim, 24)
+        self.assertEqual(state_dim, 25)
         self.assertEqual(action_dim, 4)
+        self.assertEqual(self.rollout.state_feature_names[3], "gas_price_wei")
 
         for transition in self.rollout.transitions[:50]:
             self.assertEqual(len(transition["state"]), state_dim)
             self.assertEqual(len(transition["next_state"]), state_dim)
             self.assertEqual(len(transition["action"]), action_dim)
+            self.assertGreaterEqual(transition["state"][3], 0.0)
+            self.assertGreaterEqual(transition["next_state"][3], 0.0)
 
     def test_chronological_split_is_correct(self) -> None:
         train, val, test = chronological_split_transitions(self.rollout.transitions)

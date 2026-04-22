@@ -3,6 +3,7 @@ from __future__ import annotations
 """Evaluate TD3-BC and baseline policies on a held-out simulator test window."""
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
@@ -20,10 +21,66 @@ from .backtest import (
     compare_policies,
     describe_market_dataset,
     write_evaluation_summary,
+    write_evaluation_summary_csv,
     write_trajectory_csv,
 )
-from .policies import build_baseline_policies, load_td3bc_policy
+from .external_policies import build_external_baseline_policies
+from .policies import TD3BCPolicyAdapter, build_baseline_policies, load_td3bc_policy
+from .policy_runtime import normalize_market_id
+from .types import KNOWN_MARKET_IDS
 
+LOGGER = logging.getLogger(__name__)
+
+
+def build_evaluation_policies(
+    *,
+    checkpoint_path: str | Path,
+    include_ts_external_policies: bool = True,
+):
+    LOGGER.info("Loading RL checkpoint from %s", checkpoint_path)
+    rl_policy = load_td3bc_policy(checkpoint_path)
+    policies = {"td3_bc": rl_policy, **build_baseline_policies()}
+    LOGGER.info("Loaded Python policies: %s", ", ".join(policies.keys()))
+    if include_ts_external_policies:
+        LOGGER.info("Including TS external baseline policies")
+        external_policies = build_external_baseline_policies()
+        _validate_market_order_compatibility(
+            rl_policy=rl_policy,
+            external_policies=external_policies,
+        )
+        policies = {**policies, **external_policies}
+        LOGGER.info("Loaded TS policies: %s", ", ".join(external_policies.keys()))
+    else:
+        LOGGER.info("TS external baseline policies disabled")
+    LOGGER.info("Final evaluation policy set: %s", ", ".join(policies.keys()))
+    return policies
+
+
+def _validate_market_order_compatibility(
+    *,
+    rl_policy: TD3BCPolicyAdapter,
+    external_policies: dict[str, object],
+) -> None:
+    expected_market_ids = [normalize_market_id(market_id) for market_id in KNOWN_MARKET_IDS]
+    rl_market_ids = [normalize_market_id(market_id) for market_id in rl_policy.market_ids]
+    LOGGER.info("Validating market order compatibility against %s", expected_market_ids)
+    if rl_market_ids != expected_market_ids:
+        raise ValueError(
+            "RL checkpoint market_ids do not match evaluation market order. "
+            f"Expected {expected_market_ids}, got {rl_market_ids}."
+        )
+
+    for policy_name, policy in external_policies.items():
+        raw_market_ids = getattr(policy, "market_ids", None)
+        if raw_market_ids is None:
+            raise ValueError(f"External policy {policy_name} is missing market_ids metadata")
+        external_market_ids = [normalize_market_id(market_id) for market_id in raw_market_ids]
+        if external_market_ids != expected_market_ids:
+            raise ValueError(
+                f"External policy {policy_name} market_ids do not match evaluation market order. "
+                f"Expected {expected_market_ids}, got {external_market_ids}."
+            )
+    LOGGER.info("Market order compatibility check passed")
 
 
 def evaluate_policies(
@@ -32,11 +89,21 @@ def evaluate_policies(
     transitions_path: str | Path,
     checkpoint_path: str | Path,
     summary_output_path: str | Path,
+    summary_csv_output_path: str | Path = "python/data/processed/evaluation_summary.csv",
     trajectory_output_path: str | Path | None = None,
     initial_total_assets: str = "1000000",
+    include_ts_external_policies: bool = True,
 ) -> dict[str, Any]:
-    rl_policy = load_td3bc_policy(checkpoint_path)
-    policies = {"td3_bc": rl_policy, **build_baseline_policies()}
+    LOGGER.info(
+        "Starting evaluation with dataset=%s transitions=%s checkpoint=%s",
+        dataset_path,
+        transitions_path,
+        checkpoint_path,
+    )
+    policies = build_evaluation_policies(
+        checkpoint_path=checkpoint_path,
+        include_ts_external_policies=include_ts_external_policies,
+    )
 
     def simulator_factory():
         simulator, _ = build_test_window_simulator(
@@ -46,6 +113,7 @@ def evaluate_policies(
         )
         return simulator
 
+    LOGGER.info("Running backtests for %d policies", len(policies))
     results = compare_policies(
         simulator_factory,
         policies,
@@ -60,10 +128,17 @@ def evaluate_policies(
         **describe_market_dataset(dataset_path),
         **window_metadata,
         "checkpoint_path": str(Path(checkpoint_path)),
+        "external_policy_mode": "enabled" if include_ts_external_policies else "disabled",
     }
+    LOGGER.info("Evaluation window metadata: %s", window_metadata["window"])
     write_evaluation_summary(summary_output_path, metadata=metadata, results=results)
+    LOGGER.info("Wrote JSON summary to %s", summary_output_path)
+    write_evaluation_summary_csv(summary_csv_output_path, results=results)
+    LOGGER.info("Wrote CSV summary to %s", summary_csv_output_path)
     if trajectory_output_path is not None:
         write_trajectory_csv(trajectory_output_path, results["td3_bc"])
+        LOGGER.info("Wrote TD3-BC trajectory CSV to %s", trajectory_output_path)
+    LOGGER.info("Evaluation completed")
     return results
 
 
@@ -90,6 +165,11 @@ def parse_args() -> argparse.Namespace:
         help="Where to write the evaluation summary JSON.",
     )
     parser.add_argument(
+        "--summary-csv-output",
+        default="python/data/processed/evaluation_summary.csv",
+        help="Where to write the evaluation summary CSV.",
+    )
+    parser.add_argument(
         "--trajectory-output",
         default="python/data/processed/test_trajectory.csv",
         help="Where to write the TD3-BC test trajectory CSV.",
@@ -99,18 +179,36 @@ def parse_args() -> argparse.Namespace:
         default="1000000",
         help="Initial simulated vault asset balance for held-out evaluation.",
     )
+    parser.add_argument(
+        "--include-ts-external-policies",
+        action="store_true",
+        help="Include TS static and rule-based policies via the canonical runner adapter.",
+    )
+    parser.add_argument(
+        "--exclude-ts-external-policies",
+        action="store_false",
+        dest="include_ts_external_policies",
+        help="Disable TS static and rule-based policies for debugging.",
+    )
+    parser.set_defaults(include_ts_external_policies=True)
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     results = evaluate_policies(
         dataset_path=args.dataset_path,
         transitions_path=args.transitions_path,
         checkpoint_path=args.checkpoint_path,
         summary_output_path=args.summary_output,
+        summary_csv_output_path=args.summary_csv_output,
         trajectory_output_path=args.trajectory_output,
         initial_total_assets=args.initial_total_assets,
+        include_ts_external_policies=args.include_ts_external_policies,
     )
     for name, artifact in results.items():
         metrics = artifact.metrics

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,12 +9,26 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 try:
-    from training.backtest import build_test_window_simulator, compare_policies
-    from training.evaluation import evaluate_policies
+    from training.backtest import (
+        build_test_window_simulator,
+        compare_policies,
+        write_evaluation_summary_csv,
+    )
+    from training.evaluation import (
+        _validate_market_order_compatibility,
+        build_evaluation_policies,
+        evaluate_policies,
+    )
+    from training.external_policies import build_external_baseline_policies
     from training.ml_dataset import build_transition_dataset_splits
     from training.policies import build_baseline_policies, load_td3bc_policy
     from training.td3bc import TD3BCAgent
     from training.train_td3bc_from_market_data import load_or_generate_transition_payload
+    from training.transitions import (
+        STATE_SCHEMA_VERSION,
+        get_action_feature_names,
+        get_state_feature_names,
+    )
     from training.types import KNOWN_MARKET_IDS
 
     HAS_TORCH = True
@@ -52,12 +67,28 @@ class BacktestEvaluationTest(unittest.TestCase):
         self.assertEqual(payload["simulator_core"], "MarketDrivenVaultSimulator")
         self.assertEqual(simulator.__class__.__name__, "MarketDrivenVaultSimulator")
 
+    def _checkpoint_metadata(self, splits, market_ids=None) -> dict[str, object]:
+        resolved_market_ids = list(market_ids or KNOWN_MARKET_IDS)
+        return {
+            "state_dim": len(splits.train.states[0]),
+            "action_dim": len(splits.train.actions[0]),
+            "market_ids": resolved_market_ids,
+            "state_schema_version": STATE_SCHEMA_VERSION,
+            "state_feature_names": get_state_feature_names(resolved_market_ids),
+            "action_feature_names": get_action_feature_names(resolved_market_ids),
+            "train_state_stats": {
+                "mean": splits.train.state_stats.mean,
+                "std": splits.train.state_stats.std,
+            },
+        }
+
     def test_backtest_runs_end_to_end_and_writes_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmpdir_path = Path(tmpdir)
             transitions_path = tmpdir_path / "transitions.json"
             checkpoint_path = tmpdir_path / "td3bc_policy.pt"
             summary_path = tmpdir_path / "evaluation_summary.json"
+            summary_csv_path = tmpdir_path / "evaluation_summary.csv"
             trajectory_path = tmpdir_path / "trajectory.csv"
 
             payload = load_or_generate_transition_payload(
@@ -76,15 +107,7 @@ class BacktestEvaluationTest(unittest.TestCase):
             )
             agent.save(
                 str(checkpoint_path),
-                metadata={
-                    "state_dim": len(splits.train.states[0]),
-                    "action_dim": len(splits.train.actions[0]),
-                    "train_state_stats": {
-                        "mean": splits.train.state_stats.mean,
-                        "std": splits.train.state_stats.std,
-                    },
-                    "market_ids": list(KNOWN_MARKET_IDS),
-                },
+                metadata=self._checkpoint_metadata(splits),
             )
 
             results = evaluate_policies(
@@ -92,13 +115,18 @@ class BacktestEvaluationTest(unittest.TestCase):
                 transitions_path=transitions_path,
                 checkpoint_path=checkpoint_path,
                 summary_output_path=summary_path,
+                summary_csv_output_path=summary_csv_path,
                 trajectory_output_path=trajectory_path,
                 initial_total_assets="1000",
+                include_ts_external_policies=False,
             )
 
             self.assertTrue(summary_path.exists())
+            self.assertTrue(summary_csv_path.exists())
             self.assertTrue(trajectory_path.exists())
             self.assertIn("td3_bc", results)
+            self.assertNotIn("ts_static_equal", results)
+            self.assertNotIn("ts_rule_apy_tvl", results)
             self.assertGreater(results["td3_bc"].metrics["num_steps"], 0)
 
     def test_metrics_exist_for_rl_and_baselines(self) -> None:
@@ -122,15 +150,7 @@ class BacktestEvaluationTest(unittest.TestCase):
             )
             agent.save(
                 str(checkpoint_path),
-                metadata={
-                    "state_dim": len(splits.train.states[0]),
-                    "action_dim": len(splits.train.actions[0]),
-                    "train_state_stats": {
-                        "mean": splits.train.state_stats.mean,
-                        "std": splits.train.state_stats.std,
-                    },
-                    "market_ids": list(KNOWN_MARKET_IDS),
-                },
+                metadata=self._checkpoint_metadata(splits),
             )
 
             rl_policy = load_td3bc_policy(checkpoint_path)
@@ -164,6 +184,152 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "sharpe_like_ratio",
                 ):
                     self.assertIn(key, metrics)
+
+    def test_evaluation_policy_set_includes_ts_external_policies_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmpdir_path = Path(tmpdir)
+            checkpoint_path = tmpdir_path / "td3bc_policy.pt"
+
+            payload = load_or_generate_transition_payload(
+                dataset_path=self.dataset_path,
+                transitions_path=tmpdir_path / "transitions.json",
+                policy_name="yield_chasing",
+                initial_setup="equal_weight",
+                initial_total_assets="1000",
+            )
+            splits = build_transition_dataset_splits(payload)
+            agent = TD3BCAgent(
+                state_dim=len(splits.train.states[0]),
+                action_dim=len(splits.train.actions[0]),
+                device="cpu",
+            )
+            agent.save(
+                str(checkpoint_path),
+                metadata=self._checkpoint_metadata(splits),
+            )
+
+            policies = build_evaluation_policies(
+                checkpoint_path=checkpoint_path,
+            )
+
+            self.assertIn("td3_bc", policies)
+            self.assertIn("rule_based", policies)
+            self.assertIn("equal_weight", policies)
+            self.assertIn("no_op", policies)
+            self.assertIn("ts_static_equal", policies)
+            self.assertIn("ts_rule_apy_tvl", policies)
+
+    def test_evaluation_policy_set_can_disable_ts_external_policies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmpdir_path = Path(tmpdir)
+            checkpoint_path = tmpdir_path / "td3bc_policy.pt"
+
+            payload = load_or_generate_transition_payload(
+                dataset_path=self.dataset_path,
+                transitions_path=tmpdir_path / "transitions.json",
+                policy_name="yield_chasing",
+                initial_setup="equal_weight",
+                initial_total_assets="1000",
+            )
+            splits = build_transition_dataset_splits(payload)
+            agent = TD3BCAgent(
+                state_dim=len(splits.train.states[0]),
+                action_dim=len(splits.train.actions[0]),
+                device="cpu",
+            )
+            agent.save(
+                str(checkpoint_path),
+                metadata=self._checkpoint_metadata(splits),
+            )
+
+            policies = build_evaluation_policies(
+                checkpoint_path=checkpoint_path,
+                include_ts_external_policies=False,
+            )
+
+            self.assertNotIn("ts_static_equal", policies)
+            self.assertNotIn("ts_rule_apy_tvl", policies)
+
+    def test_market_order_compatibility_check_fails_fast(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmpdir_path = Path(tmpdir)
+            checkpoint_path = tmpdir_path / "td3bc_policy.pt"
+
+            payload = load_or_generate_transition_payload(
+                dataset_path=self.dataset_path,
+                transitions_path=tmpdir_path / "transitions.json",
+                policy_name="yield_chasing",
+                initial_setup="equal_weight",
+                initial_total_assets="1000",
+            )
+            splits = build_transition_dataset_splits(payload)
+            agent = TD3BCAgent(
+                state_dim=len(splits.train.states[0]),
+                action_dim=len(splits.train.actions[0]),
+                device="cpu",
+            )
+            reversed_market_ids = list(reversed(KNOWN_MARKET_IDS))
+            agent.save(
+                str(checkpoint_path),
+                metadata=self._checkpoint_metadata(splits, market_ids=reversed_market_ids),
+            )
+
+            rl_policy = load_td3bc_policy(checkpoint_path)
+            external_policies = build_external_baseline_policies()
+
+            with self.assertRaisesRegex(ValueError, "RL checkpoint market_ids do not match evaluation market order"):
+                _validate_market_order_compatibility(
+                    rl_policy=rl_policy,
+                    external_policies=external_policies,
+                )
+
+    def test_summary_csv_writer_outputs_one_row_per_strategy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmpdir_path = Path(tmpdir)
+            csv_path = tmpdir_path / "summary.csv"
+            results = {
+                "equal_weight": type("Artifact", (), {"metrics": {
+                    "policy_name": "equal_weight",
+                    "num_steps": 3,
+                    "initial_total_assets": 1000.0,
+                    "final_total_assets": 1010.0,
+                    "cumulative_return": 0.01,
+                    "mean_hourly_reward": 0.2,
+                    "total_turnover_assets": 50.0,
+                    "total_turnover_bips": 500,
+                    "number_of_reallocations": 1,
+                    "total_gas_cost": 0.5,
+                    "max_drawdown": 0.0,
+                    "sharpe_like_ratio": 1.2,
+                }})(),
+                "ts_static_equal": type("Artifact", (), {"metrics": {
+                    "policy_name": "ts_static_equal",
+                    "num_steps": 3,
+                    "initial_total_assets": 1000.0,
+                    "final_total_assets": 1008.0,
+                    "cumulative_return": 0.008,
+                    "mean_hourly_reward": 0.18,
+                    "total_turnover_assets": 40.0,
+                    "total_turnover_bips": 400,
+                    "number_of_reallocations": 1,
+                    "total_gas_cost": 0.4,
+                    "max_drawdown": 0.0,
+                    "sharpe_like_ratio": 1.1,
+                }})(),
+            }
+
+            write_evaluation_summary_csv(csv_path, results=results)
+
+            self.assertTrue(csv_path.exists())
+            with csv_path.open("r", encoding="utf-8", newline="") as handle:
+                reader = csv.DictReader(handle)
+                rows = list(reader)
+
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["policy_name"], "equal_weight")
+            self.assertEqual(rows[1]["policy_name"], "ts_static_equal")
+            self.assertIn("final_total_assets", reader.fieldnames)
+            self.assertIn("sharpe_like_ratio", reader.fieldnames)
 
 
 if __name__ == "__main__":
