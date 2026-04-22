@@ -1,8 +1,9 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { buildHistoricalDataset, type WindowConfig } from "./buildHistoricalDataset.js";
 import { buildHistoricalSnapshots } from "./buildHistoricalSnapshots.js";
+import { buildAndPersistGasHistory, loadGasHistory } from "./fetchHistoricalGas.js";
 import {
   MORPHO_CHAIN_ID,
   MORPHO_DEFAULT_VAULT_ADDRESS,
@@ -31,6 +32,7 @@ const DATASET_OUTPUT_PATH = path.resolve(
   process.cwd(),
   "python/data/raw/morpho_market_dataset.json",
 );
+const GAS_HISTORY_OUTPUT_PATH = path.resolve(process.cwd(), "python/data/raw/base_gas_history.json");
 const SNAPSHOTS_OUTPUT_PATH = path.resolve(process.cwd(), "python/data/raw/morpho_snapshots.json");
 
 interface CliOptions {
@@ -39,6 +41,7 @@ interface CliOptions {
   end?: string;
   interval: MarketHistoryInterval;
   vaultAddress?: string;
+  fetchGas: boolean;
 }
 
 interface PersistedMarketHistory {
@@ -47,10 +50,51 @@ interface PersistedMarketHistory {
   markets: Record<string, HistoricalSeriesByField>;
 }
 
+export function resolveFixedWindowFromEnv(interval: MarketHistoryInterval): WindowConfig {
+  const startRaw = process.env.DATASET_WINDOW_START;
+  const endRaw = process.env.DATASET_WINDOW_END;
+
+  if (!startRaw) {
+    throw new Error("Missing DATASET_WINDOW_START in environment");
+  }
+
+  if (!endRaw) {
+    throw new Error("Missing DATASET_WINDOW_END in environment");
+  }
+
+  const startTimestamp = parseIsoDatetimeToUnixSeconds(startRaw, "DATASET_WINDOW_START");
+  const endTimestamp = parseIsoDatetimeToUnixSeconds(endRaw, "DATASET_WINDOW_END");
+
+  if (startTimestamp >= endTimestamp) {
+    throw new Error("DATASET_WINDOW_START must be earlier than DATASET_WINDOW_END");
+  }
+
+  return {
+    startTimestamp,
+    endTimestamp,
+    interval,
+  };
+}
+
+function parseIsoDatetimeToUnixSeconds(value: string, label: string): number {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid ISO datetime for ${label}: ${value}`);
+  }
+
+  return Math.floor(date.getTime() / 1000);
+}
+
 async function main() {
   const cliOptions = parseCliArgs(process.argv.slice(2));
-  const window = resolveWindow(cliOptions);
-  const vaultAddress = resolveVaultAddress(cliOptions);
+  const window = resolveFixedWindowFromEnv(cliOptions.interval);
+  if (cliOptions.fetchGas) {
+    await mkdir(path.dirname(GAS_HISTORY_OUTPUT_PATH), { recursive: true });
+    await buildAndPersistGasHistory(window, GAS_HISTORY_OUTPUT_PATH);
+    console.log(`Historical gas data saved to ${GAS_HISTORY_OUTPUT_PATH}`);
+    return;
+  }
 
   const markets = Object.fromEntries(
     await Promise.all(
@@ -67,7 +111,10 @@ async function main() {
     window,
     markets,
   };
-  const dataset = buildHistoricalDataset(markets, window);
+  await assertGasHistoryExists(GAS_HISTORY_OUTPUT_PATH);
+  const gasByTimestamp = await loadGasHistory(GAS_HISTORY_OUTPUT_PATH);
+  const dataset = buildHistoricalDataset(markets, window, gasByTimestamp);
+  const vaultAddress = resolveVaultAddress(cliOptions);
   const vaultState = await fetchVaultV2State(vaultAddress);
   const allocationHistory = (await fetchVaultReallocates(vaultAddress)).filter((entry) =>
     MORPHO_MARKET_IDS.includes(entry.marketId as MorphoMarketId),
@@ -116,6 +163,7 @@ async function fetchMarketHistoricalData(
 function parseCliArgs(argv: string[]): CliOptions {
   const options: CliOptions = {
     interval: DEFAULT_INTERVAL,
+    fetchGas: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -129,6 +177,11 @@ function parseCliArgs(argv: string[]): CliOptions {
 
     if (!arg.startsWith("--")) {
       throw new Error(`Unexpected argument: ${arg}`);
+    }
+
+    if (arg === "--fetch-gas") {
+      options.fetchGas = true;
+      continue;
     }
 
     if (value == null || value.startsWith("--")) {
@@ -178,6 +231,16 @@ function resolveVaultAddress(options: CliOptions): string {
   }
 
   return vaultAddress;
+}
+
+async function assertGasHistoryExists(pathToGasHistory: string): Promise<void> {
+  try {
+    await access(pathToGasHistory);
+  } catch {
+    throw new Error(
+      `Missing gas history file at ${pathToGasHistory}. Run 'pnpm historical:fetch -- --fetch-gas' first.`,
+    );
+  }
 }
 
 function resolveWindow(options: CliOptions): WindowConfig {

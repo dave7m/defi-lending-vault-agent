@@ -53,12 +53,13 @@ export function buildHistoricalSnapshots({
     );
 
     const totalAssets = sumBigIntStrings(Object.values(perMarketCurrentAssets), currentTotalAssets);
+    const snapshotGasPriceWei = row.gas?.gasPriceWeiP50 ?? gasPriceWei ?? "0";
 
     return SnapshotSchema.parse({
       chainId: MORPHO_CHAIN_ID,
       vaultAddress,
       timestamp: row.timestamp,
-      gasPriceWei,
+      gasPriceWei: snapshotGasPriceWei,
       ...(assetDecimals == null ? {} : { assetDecimals }),
       totalAssets,
       perMarketCurrentAssets,

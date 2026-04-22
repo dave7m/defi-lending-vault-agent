@@ -12,6 +12,14 @@ export interface WindowConfig {
   interval: MarketHistoryInterval;
 }
 
+export interface GasSnapshot {
+  blockNumber: number | null;
+  baseFeePerGasWei: string | null;
+  priorityFeePerGasWeiP50: string | null;
+  gasPriceWeiP50: string | null;
+  gasPriceGweiP50: number | null;
+}
+
 export interface MarketDatasetRow {
   supplyApyBips: number | null;
   borrowApyBips: number | null;
@@ -22,6 +30,7 @@ export interface MarketDatasetRow {
 
 export interface DatasetTimestampRow {
   timestamp: number;
+  gas: GasSnapshot | null;
   markets: Record<string, MarketDatasetRow>;
 }
 
@@ -43,6 +52,7 @@ export interface AlignedMarketRow {
 export function buildHistoricalDataset(
   markets: Record<string, HistoricalSeriesByField>,
   window: WindowConfig,
+  gasByTimestamp?: ReadonlyMap<number, GasSnapshot>,
 ): HistoricalDataset {
   const timestamps = collectUnionTimestamps(markets);
   const marketIndexes = Object.fromEntries(
@@ -50,6 +60,7 @@ export function buildHistoricalDataset(
   );
   const rows = timestamps.map((timestamp) => ({
     timestamp,
+    gas: gasByTimestamp?.get(timestamp) ?? null,
     markets: Object.fromEntries(
       Object.entries(marketIndexes).map(([marketId, valueIndexes]) => [
         marketId,
