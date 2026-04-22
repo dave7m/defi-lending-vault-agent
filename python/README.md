@@ -25,7 +25,7 @@ The canonical offline pipeline is market-driven and uses:
 - TD3-BC minibatch training on those transitions
 - held-out evaluation on the same simulator core
 - gas price as part of the learned policy state vector
-- optional drawdown penalty in simulator reward, based on running peak total assets within an episode
+- optional volatility penalty in simulator reward, based on the rolling standard deviation of the portfolio instantaneous yield proxy over an episode-local window
 
 Run these commands from the repo root:
 
@@ -50,7 +50,7 @@ Expected evaluation artifacts:
 The shared Python simulator and reporting pipeline remain authoritative. TS-backed baselines still preserve their own cap, idle-reserve, and rebalance-threshold semantics.
 TS-backed baseline evaluation now uses a persistent TS worker over stdin/stdout for performance; canonical input/output semantics are unchanged.
 Transition datasets and learned-policy checkpoints now carry an explicit gas-aware state schema version. Regenerate cached transitions or checkpoints if they predate the current state layout.
-When enabled through the Python training/evaluation entrypoints, the simulator drawdown penalty is `lambda_dd * ((peak_t - total_assets_t) / peak_t)` using the running episode peak and current post-step portfolio value.
+When enabled through the Python training/evaluation entrypoints, the simulator volatility penalty is `lambda_vol * sigma_t`, where `sigma_t` is the rolling standard deviation of `r_t = sum_i(w_i,t * supply_apy_i,t)` over the configured episode-local window. The default window length is `24` steps.
 
 Expected artifacts:
 

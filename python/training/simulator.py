@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+from collections import deque
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
+from statistics import pstdev
 from typing import Any, Mapping, Sequence
 
 from .dataset import load_gas_price_series_from_market_dataset
@@ -133,9 +135,13 @@ class MarketDrivenVaultSimulator:
         self.initial_total_assets = to_decimal(initial_total_assets)
         self.gas_model = gas_model or GasModelConfig()
         self.reward_config = reward_config or RewardConfig()
+        if self.reward_config.volatility_window_steps <= 0:
+            raise ValueError("volatility_window_steps must be positive")
         self._index = 0
         self._state: SimulatorState | None = None
-        self._peak_total_assets: Decimal = DECIMAL_ZERO
+        self._yield_proxy_history: deque[Decimal] = deque(
+            maxlen=int(self.reward_config.volatility_window_steps)
+        )
 
     @classmethod
     def from_json_dataset(
@@ -199,7 +205,7 @@ class MarketDrivenVaultSimulator:
         idle_assets = total_assets - sum(per_market_assets.values(), start=DECIMAL_ZERO)
 
         self._index = start_index
-        self._peak_total_assets = total_assets
+        self._yield_proxy_history.clear()
         self._state = self._build_state(
             timestamp=self.timeline[start_index].timestamp,
             total_assets=total_assets,
@@ -325,19 +331,20 @@ class MarketDrivenVaultSimulator:
         next_total_assets = rebalanced_idle_assets + sum(
             next_market_assets.values(), start=DECIMAL_ZERO
         )
-        running_peak_total_assets = max(self._peak_total_assets, next_total_assets)
-        if running_peak_total_assets > DECIMAL_ZERO:
-            current_drawdown = (
-                running_peak_total_assets - next_total_assets
-            ) / running_peak_total_assets
-        else:
-            current_drawdown = DECIMAL_ZERO
-        drawdown_penalty = current_drawdown * self.reward_config.drawdown_penalty_rate
+        instantaneous_yield_proxy = self._compute_portfolio_instantaneous_yield_proxy(
+            target_weights=target_weights,
+            market_features=current_row.markets,
+        )
+        self._yield_proxy_history.append(instantaneous_yield_proxy)
+        rolling_volatility = self._compute_rolling_volatility()
+        volatility_penalty = (
+            rolling_volatility * self.reward_config.volatility_penalty_rate
+        )
         reward_breakdown = compute_simulator_reward(
             earned_yield=earned_yield,
             gas_cost=gas_cost,
             turnover_penalty=turnover_penalty,
-            drawdown_penalty=drawdown_penalty,
+            volatility_penalty=volatility_penalty,
         )
         next_state = self._build_state(
             timestamp=next_row.timestamp,
@@ -350,7 +357,6 @@ class MarketDrivenVaultSimulator:
 
         self._index += 1
         self._state = next_state
-        self._peak_total_assets = running_peak_total_assets
 
         info = {
             "timestamp": current_row.timestamp,
@@ -361,9 +367,9 @@ class MarketDrivenVaultSimulator:
             "turnover_bips": turnover_bips,
             "gas_cost": float(gas_cost),
             "turnover_penalty": float(turnover_penalty),
-            "drawdown": float(current_drawdown),
-            "drawdown_penalty": float(drawdown_penalty),
-            "running_peak_total_assets": float(running_peak_total_assets),
+            "portfolio_instantaneous_yield_proxy": float(instantaneous_yield_proxy),
+            "rolling_volatility": float(rolling_volatility),
+            "volatility_penalty": float(volatility_penalty),
             "transaction_cost": float(transaction_cost),
             "earned_yield": float(earned_yield),
             "reward_breakdown": reward_breakdown.to_dict(),
@@ -488,6 +494,33 @@ class MarketDrivenVaultSimulator:
         return int(
             (ratio * Decimal(BIPS_DENOMINATOR)).to_integral_value(rounding=ROUND_HALF_UP)
         )
+
+    def _compute_portfolio_instantaneous_yield_proxy(
+        self,
+        *,
+        target_weights: Mapping[str, int],
+        market_features: Mapping[str, MarketFeatures],
+    ) -> Decimal:
+        proxy = DECIMAL_ZERO
+        for market_id in self.market_ids:
+            weight = Decimal(target_weights[market_id]) / Decimal(BIPS_DENOMINATOR)
+            supply_apy = (
+                Decimal(market_features[market_id].supply_apy_bips)
+                / Decimal(BIPS_DENOMINATOR)
+            )
+            proxy += weight * supply_apy
+        return proxy
+
+    def _compute_rolling_volatility(self) -> Decimal:
+        if len(self._yield_proxy_history) < 2:
+            return DECIMAL_ZERO
+        try:
+            sigma = pstdev(float(value) for value in self._yield_proxy_history)
+        except Exception:
+            return DECIMAL_ZERO
+        if sigma != sigma or sigma < 0:
+            return DECIMAL_ZERO
+        return Decimal(str(sigma))
 
     def _assert_invariants(self, state: SimulatorState) -> None:
         if state.total_assets < -TOLERANCE:
