@@ -12,7 +12,8 @@
     "simulator_core": "MarketDrivenVaultSimulator",
     "checkpoint_path": "python/data/processed/td3bc_policy.pt",
     "reward_config": {
-      "drawdown_penalty_rate": "5.0"
+      "volatility_penalty_rate": "0",
+      "volatility_window_steps": 24
     },
     "external_policy_mode": "enabled"
   },
