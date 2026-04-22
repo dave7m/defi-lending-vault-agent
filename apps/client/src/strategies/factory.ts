@@ -3,7 +3,6 @@ import type { Chain, Client, Transport } from "viem";
 
 import { PythonAgentStrategy } from "./marketV1/pythonAgent";
 import { RuleBasedStrategy } from "./marketV1/ruleBased";
-import { SmokeTestReallocate } from "./marketV1/smokeTest";
 import { StaticStrategy } from "./marketV1/static";
 import type { Strategy } from "./strategy";
 
@@ -22,8 +21,6 @@ export function createStrategy(
   strategyName: SupportedStrategyName,
 ): Strategy {
   switch (strategyName) {
-    case "smokeTest":
-      return new SmokeTestReallocate();
     case "ruleBasedApyChasing":
       return new RuleBasedStrategy("apyChasing");
     case "ruleBasedApyTvl":

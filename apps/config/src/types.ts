@@ -1,7 +1,6 @@
 import type { Address, Chain, Hex } from "viem";
 
 export type StrategyName =
-  | "smokeTest"
   | "ruleBasedApyChasing"
   | "ruleBasedApyTvl"
   | "staticEqual"

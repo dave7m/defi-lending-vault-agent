@@ -51,4 +51,3 @@ export function getSecrets(chain: Chain) {
 }
 
 export { type ChainConfig, type StrategyName, chains };
-export * from "./strategies";
