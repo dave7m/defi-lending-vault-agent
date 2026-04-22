@@ -50,6 +50,7 @@ class GasModelConfig:
 @dataclass(frozen=True)
 class RewardConfig:
     turnover_penalty_rate: Decimal = DECIMAL_ZERO
+    drawdown_penalty_rate: Decimal = DECIMAL_ZERO
 
 
 @dataclass(frozen=True)

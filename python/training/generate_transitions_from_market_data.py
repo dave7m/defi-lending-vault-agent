@@ -22,6 +22,7 @@ if PACKAGE_ROOT not in sys.path:
 
 import argparse
 import json
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ from .transitions import (
     resolve_behavior_policy,
     resolve_initial_weights,
 )
-from .types import KNOWN_MARKET_IDS
+from .types import KNOWN_MARKET_IDS, RewardConfig
 
 
 
@@ -65,6 +66,11 @@ def parse_args() -> argparse.Namespace:
         "--initial-total-assets",
         default="1000000",
         help="Initial simulated vault asset balance.",
+    )
+    parser.add_argument(
+        "--drawdown-penalty-rate",
+        default="5.0",
+        help="Decimal coefficient for simulator drawdown penalty: lambda_dd * drawdown.",
     )
     parser.add_argument(
         "--custom-initial-weights-json",
@@ -101,6 +107,9 @@ def main() -> None:
         args.dataset_path,
         market_ids=KNOWN_MARKET_IDS,
         initial_total_assets=args.initial_total_assets,
+        reward_config=RewardConfig(
+            drawdown_penalty_rate=Decimal(args.drawdown_penalty_rate),
+        ),
     )
     rollout = generate_transition_rollout(
         simulator=simulator,
@@ -121,6 +130,9 @@ def main() -> None:
         "initial_setup": args.initial_setup,
         "initial_total_assets": args.initial_total_assets,
         "initial_market_weights_bips": initial_weights,
+        "reward_config": {
+            "drawdown_penalty_rate": args.drawdown_penalty_rate,
+        },
         "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,
         "action_feature_names": rollout.action_feature_names,

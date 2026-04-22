@@ -17,7 +17,7 @@ from .dataset import (
 )
 from .ml_dataset import chronological_split_transitions
 from .simulator import MarketDrivenVaultSimulator, load_market_timeline
-from .types import GasModelConfig, KNOWN_MARKET_IDS, SimulatorState
+from .types import GasModelConfig, KNOWN_MARKET_IDS, RewardConfig, SimulatorState
 
 PolicyFn = Callable[[SimulatorState], Mapping[str, int]]
 
@@ -50,11 +50,13 @@ def create_simulator_from_dataset(
     *,
     market_ids: Sequence[str] | None = None,
     initial_total_assets: Decimal | int | float | str = "1000000",
+    reward_config: RewardConfig | None = None,
 ) -> MarketDrivenVaultSimulator:
     return MarketDrivenVaultSimulator.from_json_dataset(
         dataset_path,
         market_ids=market_ids or KNOWN_MARKET_IDS,
         initial_total_assets=initial_total_assets,
+        reward_config=reward_config,
     )
 
 
@@ -64,6 +66,7 @@ def build_test_window_simulator(
     *,
     market_ids: Sequence[str] | None = None,
     initial_total_assets: Decimal | int | float | str = "1000000",
+    reward_config: RewardConfig | None = None,
     train_ratio: float = 0.70,
     val_ratio: float = 0.15,
     test_ratio: float = 0.15,
@@ -99,6 +102,7 @@ def build_test_window_simulator(
             if gas_price_by_timestamp
             else None
         ),
+        reward_config=reward_config,
     )
     metadata = {
         "source_dataset": str(Path(dataset_path)),
