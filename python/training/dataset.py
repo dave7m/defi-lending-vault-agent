@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+import warnings
 
 
 @dataclass
@@ -110,6 +112,49 @@ def load_market_dataset_from_json(path: str | Path) -> MarketDataset:
         ),
         rows=rows,
     )
+
+
+def load_gas_price_series_from_market_dataset(path: str | Path) -> dict[int, Decimal]:
+    path = Path(path)
+
+    with path.open("r", encoding="utf-8") as f:
+        raw_data = json.load(f)
+
+    if not isinstance(raw_data, dict):
+        raise ValueError("Expected market dataset JSON to contain an object")
+
+    rows = raw_data.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Expected market dataset JSON to contain non-empty rows")
+
+    gas_price_by_timestamp: dict[int, Decimal] = {}
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError(f"Expected dataset row {index} to be an object")
+
+        timestamp = int(row["timestamp"])
+        gas = row.get("gas")
+        if not isinstance(gas, dict):
+            continue
+
+        raw_gas_price = gas.get("gasPriceWeiP50")
+        if raw_gas_price in (None, ""):
+            continue
+
+        try:
+            gas_price_by_timestamp[timestamp] = Decimal(str(raw_gas_price))
+        except (InvalidOperation, ValueError) as error:
+            raise ValueError(
+                f"Invalid gasPriceWeiP50 at timestamp {timestamp}: {raw_gas_price}"
+            ) from error
+
+    if not gas_price_by_timestamp:
+        warnings.warn(
+            "No usable gasPriceWeiP50 values found in market dataset; simulator will fall back to zero gas.",
+            stacklevel=2,
+        )
+
+    return gas_price_by_timestamp
 
 
 def load_transition_records(path: str | Path) -> dict[str, Any]:

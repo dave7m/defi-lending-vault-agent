@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from .dataset import load_gas_price_series_from_market_dataset
 from .policy_runtime import compute_weights_from_assets, normalize_market_id, to_decimal, to_int
 from .reward import RewardBreakdown, compute_simulator_reward
 from .types import (
@@ -143,12 +144,20 @@ class MarketDrivenVaultSimulator:
         gas_model: GasModelConfig | None = None,
         reward_config: RewardConfig | None = None,
     ) -> "MarketDrivenVaultSimulator":
+        resolved_gas_model = gas_model
+        if resolved_gas_model is None:
+            gas_price_by_timestamp = load_gas_price_series_from_market_dataset(path)
+            if gas_price_by_timestamp:
+                resolved_gas_model = GasModelConfig(
+                    gas_price_by_timestamp=gas_price_by_timestamp
+                )
+
         timeline = load_market_timeline(path, market_ids=market_ids)
         return cls(
             timeline=timeline,
             market_ids=market_ids,
             initial_total_assets=initial_total_assets,
-            gas_model=gas_model,
+            gas_model=resolved_gas_model,
             reward_config=reward_config,
         )
 
