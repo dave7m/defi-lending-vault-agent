@@ -3,7 +3,7 @@ import { base, Chain } from "viem/chains";
 import { StrategyName } from "./types";
 
 export const chains: { chain: Chain; strategy: StrategyName }[] = [
-  { chain: base, strategy: "staticEqual" },
+  { chain: base, strategy: "pythonAgent" },
 ];
 
 export function getPolicyUrl(): string {

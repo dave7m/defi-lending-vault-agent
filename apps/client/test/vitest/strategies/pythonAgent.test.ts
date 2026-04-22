@@ -37,6 +37,9 @@ function createTestVaultData(): VaultV2Data {
           caps: { absolute: 1_000_000n, relative: 10n ** 18n },
           vaultAssets: 500_000n,
           rateAtTarget: 0n,
+          supplyApyBips: 320,
+          borrowApyBips: 410,
+          utilizationBips: 5000,
         },
         {
           chainId: 1,
@@ -59,6 +62,9 @@ function createTestVaultData(): VaultV2Data {
           caps: { absolute: 1_000_000n, relative: 10n ** 18n },
           vaultAssets: 500_000n,
           rateAtTarget: 0n,
+          supplyApyBips: 280,
+          borrowApyBips: 360,
+          utilizationBips: 5000,
         },
       ],
     },
@@ -164,6 +170,18 @@ describe("pythonAgent strategy", () => {
         [MARKET_A_ID]: "500000",
         [MARKET_B_ID]: "500000",
       });
+      expect(requestBody?.markets).toEqual([
+        expect.objectContaining({
+          marketId: MARKET_A_ID,
+          supplyApyBips: 320,
+          borrowApyBips: 410,
+        }),
+        expect.objectContaining({
+          marketId: MARKET_B_ID,
+          supplyApyBips: 280,
+          borrowApyBips: 360,
+        }),
+      ]);
     } finally {
       await closeServer(server);
     }

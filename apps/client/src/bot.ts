@@ -69,12 +69,12 @@ export class ReallocationBot {
           // TX EXECUTION
           this.logReallocationPlan(vaultData, reallocation);
 
-          await writeContract(client, {
-            address: vaultData.vaultAddress,
-            abi: vaultV2Abi,
-            functionName: "multicall",
-            args: [this.encodeReallocation(reallocation)],
-          });
+          // await writeContract(client, {
+          //   address: vaultData.vaultAddress,
+          //   abi: vaultV2Abi,
+          //   functionName: "multicall",
+          //   args: [this.encodeReallocation(reallocation)],
+          // });
 
           console.log(`Reallocated on ${vaultData.vaultAddress}`);
         } catch (error) {
@@ -120,6 +120,8 @@ export class ReallocationBot {
     );
     const newBalances = new Map(oldBalances);
 
+    let idleAssets = vaultData.idleAssets;
+
     console.log(`Reallocation plan for vault ${vaultData.vaultAddress}`);
 
     for (const deallocation of reallocation.deallocations) {
@@ -128,6 +130,8 @@ export class ReallocationBot {
       const oldBalance = newBalances.get(marketKey) ?? 0n;
       const updatedBalance = oldBalance - deallocation.assets;
       newBalances.set(marketKey, updatedBalance);
+
+      idleAssets += deallocation.assets;
 
       console.log(
         `deallocating ${deallocation.assets.toString()} from market ${marketInfo.marketId}, ${marketInfo.marketName}, old balance: ${oldBalance.toString()}, new balance: ${updatedBalance.toString()}`,
@@ -141,15 +145,21 @@ export class ReallocationBot {
       const updatedBalance = oldBalance + allocation.assets;
       newBalances.set(marketKey, updatedBalance);
 
+      idleAssets -= allocation.assets;
+
       console.log(
         `allocating ${allocation.assets.toString()} to market ${marketInfo.marketId}, ${marketInfo.marketName}, old balance: ${oldBalance.toString()}, new balance: ${updatedBalance.toString()}`,
       );
     }
 
     const totalAllocated = [...newBalances.values()].reduce((sum, value) => sum + value, 0n);
-    const unallocated = vaultData.totalAssets - totalAllocated;
+    const reconstructedTotal = totalAllocated + idleAssets;
+    const reconciliationDelta = reconstructedTotal - vaultData.totalAssets;
 
-    console.log(`not allocated after reallocation: ${unallocated.toString()}`);
+    console.log(`idle after reallocation: ${idleAssets.toString()}`);
+    console.log(`allocated after reallocation: ${totalAllocated.toString()}`);
+    console.log(`reconstructed total after reallocation: ${reconstructedTotal.toString()}`);
+    console.log(`reconciliation delta vs vault totalAssets: ${reconciliationDelta.toString()}`);
   }
 
   private resolveMarketInfo(

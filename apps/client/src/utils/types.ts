@@ -32,6 +32,9 @@ export interface MarketV1Data {
   caps: Caps;
   vaultAssets: bigint;
   rateAtTarget: bigint;
+  supplyApyBips?: number;
+  borrowApyBips?: number;
+  utilizationBips?: number;
 }
 
 export interface VaultV2Data {
