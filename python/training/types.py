@@ -31,6 +31,7 @@ class MarketFeatures:
 class MarketTimestep:
     timestamp: int
     markets: dict[str, MarketFeatures]
+    gas_price_wei: Decimal = DECIMAL_ZERO
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,7 @@ class SimulatorState:
     total_assets: Decimal
     idle_assets: Decimal
     idle_weight_bips: int
+    gas_price_wei: Decimal
     per_market_current_assets: dict[str, Decimal]
     per_market_current_weights_bips: dict[str, int]
     market_features: dict[str, MarketFeatures]
@@ -67,6 +69,7 @@ class SimulatorState:
             "total_assets": float(self.total_assets),
             "idle_assets": float(self.idle_assets),
             "idle_weight_bips": self.idle_weight_bips,
+            "gas_price_wei": float(self.gas_price_wei),
             "per_market_current_assets": {
                 market_id: float(amount)
                 for market_id, amount in self.per_market_current_assets.items()

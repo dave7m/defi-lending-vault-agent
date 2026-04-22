@@ -22,8 +22,9 @@ The canonical offline pipeline is market-driven and uses:
 - `python/data/raw/morpho_market_dataset.json`
 - `python.training.simulator.MarketDrivenVaultSimulator`
 - simulator-generated transitions
-- TD3-BC training on those transitions
+- TD3-BC minibatch training on those transitions
 - held-out evaluation on the same simulator core
+- gas price as part of the learned policy state vector
 
 Run these commands from the repo root:
 
@@ -32,6 +33,22 @@ python -m python.training.generate_transitions_from_market_data
 python -m python.training.train_td3bc_from_market_data
 python -m python.training.evaluation
 ```
+
+By default, `python.training.evaluation` now includes:
+
+- the TD3-BC policy
+- Python baseline policies
+- TS static and rule-based baseline policies via the canonical runner adapter
+
+Expected evaluation artifacts:
+
+- `python/data/processed/evaluation_summary.json`
+- `python/data/processed/evaluation_summary.csv`
+- `python/data/processed/test_trajectory.csv`
+
+The shared Python simulator and reporting pipeline remain authoritative. TS-backed baselines still preserve their own cap, idle-reserve, and rebalance-threshold semantics.
+TS-backed baseline evaluation now uses a persistent TS worker over stdin/stdout for performance; canonical input/output semantics are unchanged.
+Transition datasets and learned-policy checkpoints now carry an explicit gas-aware state schema version. Regenerate cached transitions or checkpoints if they predate the current state layout.
 
 Expected artifacts:
 

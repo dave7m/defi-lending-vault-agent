@@ -92,6 +92,7 @@ def load_market_timeline(
             MarketTimestep(
                 timestamp=int(row["timestamp"]),
                 markets=features_by_market,
+                gas_price_wei=to_decimal(row.get("gas", {}).get("gasPriceWeiP50", "0")),
             )
         )
 
@@ -201,6 +202,7 @@ class MarketDrivenVaultSimulator:
             timestamp=self.timeline[start_index].timestamp,
             total_assets=total_assets,
             idle_assets=idle_assets,
+            gas_price_wei=self.timeline[start_index].gas_price_wei,
             per_market_assets=per_market_assets,
             market_features=self.timeline[start_index].markets,
         )
@@ -213,6 +215,7 @@ class MarketDrivenVaultSimulator:
             float(state.total_assets),
             float(state.idle_assets),
             state.idle_weight_bips / BIPS_DENOMINATOR,
+            float(state.gas_price_wei),
         ]
 
         for market_id in self.market_ids:
@@ -330,6 +333,7 @@ class MarketDrivenVaultSimulator:
             timestamp=next_row.timestamp,
             total_assets=next_total_assets,
             idle_assets=rebalanced_idle_assets,
+            gas_price_wei=next_row.gas_price_wei,
             per_market_assets=next_market_assets,
             market_features=next_row.markets,
         )
@@ -415,6 +419,7 @@ class MarketDrivenVaultSimulator:
         timestamp: int,
         total_assets: Decimal,
         idle_assets: Decimal,
+        gas_price_wei: Decimal,
         per_market_assets: Mapping[str, Decimal],
         market_features: Mapping[str, MarketFeatures],
     ) -> SimulatorState:
@@ -424,6 +429,7 @@ class MarketDrivenVaultSimulator:
             total_assets=total_assets,
             idle_assets=idle_assets,
             idle_weight_bips=weights[IDLE_KEY],
+            gas_price_wei=to_decimal(gas_price_wei),
             per_market_current_assets={
                 market_id: to_decimal(per_market_assets[market_id]) for market_id in self.market_ids
             },

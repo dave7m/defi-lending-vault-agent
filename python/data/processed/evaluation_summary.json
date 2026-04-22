@@ -1,0 +1,108 @@
+{
+  "metadata": {
+    "chain_id": 8453,
+    "window": {
+      "start_timestamp": 1775372400,
+      "end_timestamp": 1776812400,
+      "num_timesteps": 401,
+      "num_transitions": 400
+    },
+    "source_dataset": "python/data/raw/morpho_market_dataset.json",
+    "source_transitions": "python/data/processed/morpho_market_transitions.json",
+    "simulator_core": "MarketDrivenVaultSimulator",
+    "checkpoint_path": "python/data/processed/td3bc_policy.pt",
+    "external_policy_mode": "enabled"
+  },
+  "policies": {
+    "td3_bc": {
+      "policy_name": "td3_bc",
+      "simulator_core": "MarketDrivenVaultSimulator",
+      "num_steps": 400,
+      "initial_total_assets": 1000000.0,
+      "final_total_assets": 1002599.5446543761,
+      "cumulative_return": 0.0025995446543760625,
+      "mean_hourly_reward": 6.498861635940186,
+      "total_turnover_assets": 11244858.437144123,
+      "total_turnover_bips": 112280,
+      "number_of_reallocations": 226,
+      "total_gas_cost": 0.0004074589094999988,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 4.983914499746438
+    },
+    "rule_based": {
+      "policy_name": "rule_based",
+      "simulator_core": "MarketDrivenVaultSimulator",
+      "num_steps": 400,
+      "initial_total_assets": 1000000.0,
+      "final_total_assets": 1002072.4713325494,
+      "cumulative_return": 0.002072471332549286,
+      "mean_hourly_reward": 5.181178331373254,
+      "total_turnover_assets": 5097637.55949447,
+      "total_turnover_bips": 50916,
+      "number_of_reallocations": 400,
+      "total_gas_cost": 0.000721599198000003,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 5.871770804211823
+    },
+    "equal_weight": {
+      "policy_name": "equal_weight",
+      "simulator_core": "MarketDrivenVaultSimulator",
+      "num_steps": 400,
+      "initial_total_assets": 1000000.0,
+      "final_total_assets": 1002215.1591137531,
+      "cumulative_return": 0.00221515911375314,
+      "mean_hourly_reward": 5.537897784382689,
+      "total_turnover_assets": 1000178.1125522075,
+      "total_turnover_bips": 10000,
+      "number_of_reallocations": 400,
+      "total_gas_cost": 0.000721599198000003,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 7.403692337080246
+    },
+    "no_op": {
+      "policy_name": "no_op",
+      "simulator_core": "MarketDrivenVaultSimulator",
+      "num_steps": 400,
+      "initial_total_assets": 1000000.0,
+      "final_total_assets": 1000000.0,
+      "cumulative_return": 0.0,
+      "mean_hourly_reward": 0.0,
+      "total_turnover_assets": 0.0,
+      "total_turnover_bips": 0,
+      "number_of_reallocations": 0,
+      "total_gas_cost": 0.0,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 0.0
+    },
+    "ts_static_equal": {
+      "policy_name": "ts_static_equal",
+      "simulator_core": "MarketDrivenVaultSimulator",
+      "num_steps": 400,
+      "initial_total_assets": 1000000.0,
+      "final_total_assets": 1001993.5470505315,
+      "cumulative_return": 0.0019935470505314523,
+      "mean_hourly_reward": 4.983867626328811,
+      "total_turnover_assets": 903605.6963935434,
+      "total_turnover_bips": 9036,
+      "number_of_reallocations": 16,
+      "total_gas_cost": 2.8831609199999998e-05,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 7.403713377978426
+    },
+    "ts_rule_apy_tvl": {
+      "policy_name": "ts_rule_apy_tvl",
+      "simulator_core": "MarketDrivenVaultSimulator",
+      "num_steps": 400,
+      "initial_total_assets": 1000000.0,
+      "final_total_assets": 1002060.6785412687,
+      "cumulative_return": 0.002060678541268679,
+      "mean_hourly_reward": 5.151696353171658,
+      "total_turnover_assets": 5033657.165414078,
+      "total_turnover_bips": 50278,
+      "number_of_reallocations": 235,
+      "total_gas_cost": 0.0004232119157999986,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 5.943346006239673
+    }
+  }
+}

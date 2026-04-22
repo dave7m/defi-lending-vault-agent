@@ -28,6 +28,7 @@ from typing import Any
 from .dataset import load_market_dataset_from_json, save_transition_records
 from .simulator import MarketDrivenVaultSimulator
 from .transitions import (
+    STATE_SCHEMA_VERSION,
     generate_transition_rollout,
     resolve_behavior_policy,
     resolve_initial_weights,
@@ -120,6 +121,7 @@ def main() -> None:
         "initial_setup": args.initial_setup,
         "initial_total_assets": args.initial_total_assets,
         "initial_market_weights_bips": initial_weights,
+        "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,
         "action_feature_names": rollout.action_feature_names,
         "diagnostics": rollout.diagnostics,
