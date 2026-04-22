@@ -56,7 +56,8 @@ def _make_simulator(
     gas_price_wei: str = "0",
     rebalance_gas_units: int = 300_000,
     turnover_penalty_rate: str = "0",
-    drawdown_penalty_rate: str = "0",
+    volatility_penalty_rate: str = "0",
+    volatility_window_steps: int = 24,
 ) -> MarketDrivenVaultSimulator:
     return MarketDrivenVaultSimulator(
         timeline=_make_timeline(),
@@ -69,7 +70,8 @@ def _make_simulator(
         ),
         reward_config=RewardConfig(
             turnover_penalty_rate=Decimal(turnover_penalty_rate),
-            drawdown_penalty_rate=Decimal(drawdown_penalty_rate),
+            volatility_penalty_rate=Decimal(volatility_penalty_rate),
+            volatility_window_steps=volatility_window_steps,
         ),
     )
 
@@ -251,72 +253,78 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         self.assertFalse(done)
         self.assertEqual(info["target_weights_bips"][KNOWN_MARKET_IDS[0]], 10_000)
 
-    def test_running_peak_initializes_on_reset_and_resets_between_episodes(self) -> None:
-        simulator = _make_simulator()
+    def test_volatility_history_initializes_on_reset_and_resets_between_episodes(self) -> None:
+        simulator = _make_simulator(volatility_window_steps=3)
 
         simulator.reset(initial_total_assets="1000")
-        self.assertEqual(simulator._peak_total_assets, Decimal("1000"))
+        self.assertEqual(list(simulator._yield_proxy_history), [])
 
         simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
-        self.assertGreater(simulator._peak_total_assets, Decimal("1000"))
+        self.assertEqual(len(simulator._yield_proxy_history), 1)
 
         simulator.reset(initial_total_assets="750")
-        self.assertEqual(simulator._peak_total_assets, Decimal("750"))
+        self.assertEqual(list(simulator._yield_proxy_history), [])
 
-    def test_drawdown_is_zero_when_assets_reach_new_peak(self) -> None:
-        simulator = _make_simulator(drawdown_penalty_rate="2")
+    def test_volatility_is_zero_with_fewer_than_two_observations(self) -> None:
+        simulator = _make_simulator(volatility_penalty_rate="2", volatility_window_steps=3)
         simulator.reset(initial_weights_bips={KNOWN_MARKET_IDS[0]: 10_000})
 
-        next_state, reward, _, info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
+        _, reward, _, info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
 
-        self.assertGreater(float(next_state.total_assets), 1000.0)
-        self.assertClose(info["drawdown"], 0.0)
-        self.assertClose(info["drawdown_penalty"], 0.0)
+        self.assertClose(info["portfolio_instantaneous_yield_proxy"], 0.876)
+        self.assertClose(info["rolling_volatility"], 0.0)
+        self.assertClose(info["volatility_penalty"], 0.0)
         self.assertClose(
             reward,
-            info["earned_yield"] - info["gas_cost"] - info["turnover_penalty"] - info["drawdown_penalty"],
+            info["earned_yield"] - info["gas_cost"] - info["turnover_penalty"] - info["volatility_penalty"],
         )
 
-    def test_drawdown_penalty_equals_coefficient_times_current_drawdown(self) -> None:
-        simulator = _make_simulator(
-            gas_price_wei="1000000000000000000000",
-            rebalance_gas_units=1,
-            drawdown_penalty_rate="2",
+    def test_portfolio_instantaneous_yield_proxy_uses_current_weights_and_supply_apys(self) -> None:
+        simulator = _make_simulator(volatility_window_steps=4)
+        simulator.reset()
+
+        _, _, _, info = simulator.step(
+            {
+                KNOWN_MARKET_IDS[0]: 5_000,
+                KNOWN_MARKET_IDS[1]: 5_000,
+            }
         )
-        simulator.reset(initial_weights_bips={KNOWN_MARKET_IDS[0]: 10_000})
+
+        expected_proxy = 0.5 * 0.876 + 0.5 * 0.438
+        self.assertClose(info["portfolio_instantaneous_yield_proxy"], expected_proxy)
+
+    def test_rolling_volatility_uses_configured_window(self) -> None:
+        simulator = _make_simulator(volatility_penalty_rate="2", volatility_window_steps=2)
+        simulator.reset()
 
         _, _, _, first_info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
-        self.assertClose(first_info["drawdown"], 0.0)
+        _, reward, _, second_info = simulator.step({KNOWN_MARKET_IDS[1]: 10_000})
 
-        next_state, reward, _, second_info = simulator.step({KNOWN_MARKET_IDS[1]: 10_000})
+        first_proxy = first_info["portfolio_instantaneous_yield_proxy"]
+        second_proxy = second_info["portfolio_instantaneous_yield_proxy"]
+        expected_sigma = math.sqrt(((first_proxy - second_proxy) ** 2) / 4.0)
 
-        self.assertGreater(second_info["running_peak_total_assets"], float(next_state.total_assets))
-        self.assertGreater(second_info["drawdown"], 0.0)
-        self.assertClose(
-            second_info["drawdown_penalty"],
-            2.0 * second_info["drawdown"],
-            rel_tol=1e-9,
-            abs_tol=1e-9,
-        )
+        self.assertClose(second_info["rolling_volatility"], expected_sigma, rel_tol=1e-9, abs_tol=1e-9)
+        self.assertClose(second_info["volatility_penalty"], 2.0 * expected_sigma, rel_tol=1e-9, abs_tol=1e-9)
         self.assertClose(
             reward,
             second_info["earned_yield"]
             - second_info["gas_cost"]
             - second_info["turnover_penalty"]
-            - second_info["drawdown_penalty"],
+            - second_info["volatility_penalty"],
             rel_tol=1e-9,
             abs_tol=1e-9,
         )
-        self.assertIn("drawdown_penalty", second_info["reward_breakdown"])
+        self.assertIn("volatility_penalty", second_info["reward_breakdown"])
 
-    def test_transition_generation_reward_breakdown_includes_drawdown_penalty(self) -> None:
-        simulator = _make_simulator(drawdown_penalty_rate="1.5")
+    def test_transition_generation_reward_breakdown_includes_volatility_penalty(self) -> None:
+        simulator = _make_simulator(volatility_penalty_rate="1.5", volatility_window_steps=3)
         simulator.reset()
 
         _, reward, _, info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
 
-        self.assertIn("drawdown_penalty", info)
-        self.assertIn("drawdown_penalty", info["reward_breakdown"])
+        self.assertIn("volatility_penalty", info)
+        self.assertIn("volatility_penalty", info["reward_breakdown"])
         self.assertClose(
             reward,
             info["reward_breakdown"]["reward"],

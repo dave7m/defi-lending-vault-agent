@@ -68,9 +68,15 @@ def parse_args() -> argparse.Namespace:
         help="Initial simulated vault asset balance.",
     )
     parser.add_argument(
-        "--drawdown-penalty-rate",
-        default="5.0",
-        help="Decimal coefficient for simulator drawdown penalty: lambda_dd * drawdown.",
+        "--volatility-penalty-rate",
+        default="0",
+        help="Decimal coefficient for simulator volatility penalty: lambda_vol * sigma_t.",
+    )
+    parser.add_argument(
+        "--volatility-window-steps",
+        type=int,
+        default=24,
+        help="Episode-local rolling window length used to compute volatility sigma_t.",
     )
     parser.add_argument(
         "--custom-initial-weights-json",
@@ -108,7 +114,8 @@ def main() -> None:
         market_ids=KNOWN_MARKET_IDS,
         initial_total_assets=args.initial_total_assets,
         reward_config=RewardConfig(
-            drawdown_penalty_rate=Decimal(args.drawdown_penalty_rate),
+            volatility_penalty_rate=Decimal(args.volatility_penalty_rate),
+            volatility_window_steps=args.volatility_window_steps,
         ),
     )
     rollout = generate_transition_rollout(
@@ -131,7 +138,8 @@ def main() -> None:
         "initial_total_assets": args.initial_total_assets,
         "initial_market_weights_bips": initial_weights,
         "reward_config": {
-            "drawdown_penalty_rate": args.drawdown_penalty_rate,
+            "volatility_penalty_rate": args.volatility_penalty_rate,
+            "volatility_window_steps": args.volatility_window_steps,
         },
         "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,

@@ -132,7 +132,7 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                     initial_total_assets="1000",
                 )
 
-    def test_load_or_generate_transition_payload_rejects_mismatched_drawdown_penalty_rate(self) -> None:
+    def test_load_or_generate_transition_payload_rejects_mismatched_volatility_reward_config(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             transitions_path = Path(tmpdir) / "transitions.json"
             payload = load_or_generate_transition_payload(
@@ -141,18 +141,32 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                 policy_name="yield_chasing",
                 initial_setup="equal_weight",
                 initial_total_assets="1000",
-                drawdown_penalty_rate="0",
+                volatility_penalty_rate="0",
+                volatility_window_steps=4,
             )
-            self.assertEqual(payload["reward_config"]["drawdown_penalty_rate"], "0")
+            self.assertEqual(payload["reward_config"]["volatility_penalty_rate"], "0")
+            self.assertEqual(payload["reward_config"]["volatility_window_steps"], 4)
 
-            with self.assertRaisesRegex(ValueError, "drawdown_penalty_rate"):
+            with self.assertRaisesRegex(ValueError, "volatility_penalty_rate"):
                 load_or_generate_transition_payload(
                     dataset_path=self.dataset_path,
                     transitions_path=transitions_path,
                     policy_name="yield_chasing",
                     initial_setup="equal_weight",
                     initial_total_assets="1000",
-                    drawdown_penalty_rate="0.5",
+                    volatility_penalty_rate="0.5",
+                    volatility_window_steps=4,
+                )
+
+            with self.assertRaisesRegex(ValueError, "volatility_window_steps"):
+                load_or_generate_transition_payload(
+                    dataset_path=self.dataset_path,
+                    transitions_path=transitions_path,
+                    policy_name="yield_chasing",
+                    initial_setup="equal_weight",
+                    initial_total_assets="1000",
+                    volatility_penalty_rate="0",
+                    volatility_window_steps=8,
                 )
 
     def test_checkpoint_metadata_requires_gas_aware_state_layout(self) -> None:

@@ -58,7 +58,8 @@ def load_or_generate_transition_payload(
     policy_name: str,
     initial_setup: str,
     initial_total_assets: str,
-    drawdown_penalty_rate: str = "0",
+    volatility_penalty_rate: str = "0",
+    volatility_window_steps: int = 24,
     custom_initial_weights_json: str = "",
 ) -> dict[str, Any]:
     transitions_path = Path(transitions_path)
@@ -70,7 +71,8 @@ def load_or_generate_transition_payload(
             payload,
             expected_state_feature_names=expected_state_feature_names,
             expected_action_feature_names=expected_action_feature_names,
-            expected_drawdown_penalty_rate=drawdown_penalty_rate,
+            expected_volatility_penalty_rate=volatility_penalty_rate,
+            expected_volatility_window_steps=volatility_window_steps,
             transitions_path=transitions_path,
         )
         return payload
@@ -87,7 +89,8 @@ def load_or_generate_transition_payload(
         market_ids=KNOWN_MARKET_IDS,
         initial_total_assets=initial_total_assets,
         reward_config=RewardConfig(
-            drawdown_penalty_rate=Decimal(drawdown_penalty_rate),
+            volatility_penalty_rate=Decimal(volatility_penalty_rate),
+            volatility_window_steps=volatility_window_steps,
         ),
     )
     rollout = generate_transition_rollout(
@@ -109,7 +112,8 @@ def load_or_generate_transition_payload(
         "initial_total_assets": initial_total_assets,
         "initial_market_weights_bips": initial_weights,
         "reward_config": {
-            "drawdown_penalty_rate": drawdown_penalty_rate,
+            "volatility_penalty_rate": volatility_penalty_rate,
+            "volatility_window_steps": volatility_window_steps,
         },
         "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,
@@ -133,7 +137,8 @@ def validate_transition_payload_compatibility(
     *,
     expected_state_feature_names: list[str],
     expected_action_feature_names: list[str],
-    expected_drawdown_penalty_rate: str,
+    expected_volatility_penalty_rate: str,
+    expected_volatility_window_steps: int,
     transitions_path: str | Path,
 ) -> None:
     actual_state_feature_names = [str(name) for name in payload.get("state_feature_names", [])]
@@ -157,11 +162,18 @@ def validate_transition_payload_compatibility(
             f"Transition dataset {transitions_path} has incompatible action_feature_names. "
             "Regenerate transitions with the current training pipeline."
         )
-    actual_drawdown_penalty_rate = str(actual_reward_config.get("drawdown_penalty_rate", "0"))
-    if actual_drawdown_penalty_rate != str(expected_drawdown_penalty_rate):
+    actual_volatility_penalty_rate = str(actual_reward_config.get("volatility_penalty_rate", "0"))
+    if actual_volatility_penalty_rate != str(expected_volatility_penalty_rate):
         raise ValueError(
-            f"Transition dataset {transitions_path} was generated with drawdown_penalty_rate="
-            f"{actual_drawdown_penalty_rate}, expected {expected_drawdown_penalty_rate}. "
+            f"Transition dataset {transitions_path} was generated with volatility_penalty_rate="
+            f"{actual_volatility_penalty_rate}, expected {expected_volatility_penalty_rate}. "
+            "Regenerate transitions with the current training pipeline."
+        )
+    actual_volatility_window_steps = int(actual_reward_config.get("volatility_window_steps", 24))
+    if actual_volatility_window_steps != int(expected_volatility_window_steps):
+        raise ValueError(
+            f"Transition dataset {transitions_path} was generated with volatility_window_steps="
+            f"{actual_volatility_window_steps}, expected {expected_volatility_window_steps}. "
             "Regenerate transitions with the current training pipeline."
         )
 
@@ -259,9 +271,15 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--epochs", type=int, default=100, help="Number of TD3-BC training epochs.")
     parser.add_argument(
-        "--drawdown-penalty-rate",
-        default="5.0",
-        help="Decimal coefficient for simulator drawdown penalty: lambda_dd * drawdown.",
+        "--volatility-penalty-rate",
+        default="0",
+        help="Decimal coefficient for simulator volatility penalty: lambda_vol * sigma_t.",
+    )
+    parser.add_argument(
+        "--volatility-window-steps",
+        type=int,
+        default=24,
+        help="Episode-local rolling window length used to compute volatility sigma_t.",
     )
     parser.add_argument(
         "--batch-size",
@@ -310,7 +328,8 @@ def main() -> None:
         policy_name=args.policy,
         initial_setup=args.initial_setup,
         initial_total_assets=args.initial_total_assets,
-        drawdown_penalty_rate=args.drawdown_penalty_rate,
+        volatility_penalty_rate=args.volatility_penalty_rate,
+        volatility_window_steps=args.volatility_window_steps,
         custom_initial_weights_json=args.custom_initial_weights_json,
     )
     dataset_splits = build_transition_dataset_splits(transition_payload)
@@ -394,7 +413,8 @@ def main() -> None:
                 "std": dataset_splits.train.state_stats.std,
             },
             "seed": args.seed,
-            "drawdown_penalty_rate": args.drawdown_penalty_rate,
+            "volatility_penalty_rate": args.volatility_penalty_rate,
+            "volatility_window_steps": args.volatility_window_steps,
             "batch_size": args.batch_size,
             "eval_every": args.eval_every,
             "save_best_only": args.save_best_only,
@@ -412,7 +432,8 @@ def main() -> None:
         summary_output_path=args.summary_output,
         trajectory_output_path=args.trajectory_output,
         initial_total_assets=args.initial_total_assets,
-        drawdown_penalty_rate=args.drawdown_penalty_rate,
+        volatility_penalty_rate=args.volatility_penalty_rate,
+        volatility_window_steps=args.volatility_window_steps,
     )
     print(f"Saved evaluation summary to {args.summary_output}")
     print(f"Saved TD3-BC test trajectory to {args.trajectory_output}")

@@ -39,6 +39,7 @@ export class PythonAgentStrategy implements Strategy {
       const vaultMarketIds = new Set(
         vaultData.marketsV1Data.markets.map((m) => m.id.toLowerCase()),
       );
+      vaultData.marketsV1Data.markets.map((m) => m.rateAtTarget)
       const planMarketIds = Object.keys(plan.targetWeightsBips).map((s) => s.toLowerCase());
       for (const id of planMarketIds.filter((id) => id !== IDLE)) {
         if (!vaultMarketIds.has(id)) {

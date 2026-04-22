@@ -93,7 +93,8 @@ def evaluate_policies(
     summary_csv_output_path: str | Path = "python/data/processed/evaluation_summary.csv",
     trajectory_output_path: str | Path | None = None,
     initial_total_assets: str = "1000000",
-    drawdown_penalty_rate: str = "5.0",
+    volatility_penalty_rate: str = "0",
+    volatility_window_steps: int = 24,
     include_ts_external_policies: bool = True,
 ) -> dict[str, Any]:
     LOGGER.info(
@@ -107,7 +108,8 @@ def evaluate_policies(
         include_ts_external_policies=include_ts_external_policies,
     )
     reward_config = RewardConfig(
-        drawdown_penalty_rate=Decimal(drawdown_penalty_rate),
+        volatility_penalty_rate=Decimal(volatility_penalty_rate),
+        volatility_window_steps=volatility_window_steps,
     )
 
     def simulator_factory():
@@ -136,7 +138,8 @@ def evaluate_policies(
         **window_metadata,
         "checkpoint_path": str(Path(checkpoint_path)),
         "reward_config": {
-            "drawdown_penalty_rate": drawdown_penalty_rate,
+            "volatility_penalty_rate": volatility_penalty_rate,
+            "volatility_window_steps": volatility_window_steps,
         },
         "external_policy_mode": "enabled" if include_ts_external_policies else "disabled",
     }
@@ -190,9 +193,15 @@ def parse_args() -> argparse.Namespace:
         help="Initial simulated vault asset balance for held-out evaluation.",
     )
     parser.add_argument(
-        "--drawdown-penalty-rate",
-        default="5.0",
-        help="Decimal coefficient for simulator drawdown penalty: lambda_dd * drawdown.",
+        "--volatility-penalty-rate",
+        default="0",
+        help="Decimal coefficient for simulator volatility penalty: lambda_vol * sigma_t.",
+    )
+    parser.add_argument(
+        "--volatility-window-steps",
+        type=int,
+        default=24,
+        help="Episode-local rolling window length used to compute volatility sigma_t.",
     )
     parser.add_argument(
         "--include-ts-external-policies",
@@ -223,7 +232,8 @@ def main() -> None:
         summary_csv_output_path=args.summary_csv_output,
         trajectory_output_path=args.trajectory_output,
         initial_total_assets=args.initial_total_assets,
-        drawdown_penalty_rate=args.drawdown_penalty_rate,
+        volatility_penalty_rate=args.volatility_penalty_rate,
+        volatility_window_steps=args.volatility_window_steps,
         include_ts_external_policies=args.include_ts_external_policies,
     )
     for name, artifact in results.items():
