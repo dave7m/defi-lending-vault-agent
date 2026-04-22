@@ -1,6 +1,10 @@
 import type { Address, Chain, Hex } from "viem";
 
-export type StrategyName = "smokeTest" | "pythonAgent";
+export type StrategyName =
+  | "smokeTest"
+  | "staticEqual"
+  | "staticTvl"
+  | "pythonAgent";
 
 export interface ChainConfig {
   chain: Chain;
