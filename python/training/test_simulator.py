@@ -8,8 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from simulator import MarketDrivenVaultSimulator, load_market_timeline
-from types import GasModelConfig, KNOWN_MARKET_IDS, RewardConfig
+from training.simulator import MarketDrivenVaultSimulator, load_market_timeline
+from training.types import GasModelConfig, KNOWN_MARKET_IDS, RewardConfig
 
 
 def _make_row(
@@ -56,6 +56,7 @@ def _make_simulator(
     gas_price_wei: str = "0",
     rebalance_gas_units: int = 300_000,
     turnover_penalty_rate: str = "0",
+    drawdown_penalty_rate: str = "0",
 ) -> MarketDrivenVaultSimulator:
     return MarketDrivenVaultSimulator(
         timeline=_make_timeline(),
@@ -66,7 +67,10 @@ def _make_simulator(
             constant_gas_price_wei=Decimal(gas_price_wei),
             wei_per_asset=Decimal("1e18"),
         ),
-        reward_config=RewardConfig(turnover_penalty_rate=Decimal(turnover_penalty_rate)),
+        reward_config=RewardConfig(
+            turnover_penalty_rate=Decimal(turnover_penalty_rate),
+            drawdown_penalty_rate=Decimal(drawdown_penalty_rate),
+        ),
     )
 
 
@@ -246,6 +250,79 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         self.assertGreaterEqual(reward, 0)
         self.assertFalse(done)
         self.assertEqual(info["target_weights_bips"][KNOWN_MARKET_IDS[0]], 10_000)
+
+    def test_running_peak_initializes_on_reset_and_resets_between_episodes(self) -> None:
+        simulator = _make_simulator()
+
+        simulator.reset(initial_total_assets="1000")
+        self.assertEqual(simulator._peak_total_assets, Decimal("1000"))
+
+        simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
+        self.assertGreater(simulator._peak_total_assets, Decimal("1000"))
+
+        simulator.reset(initial_total_assets="750")
+        self.assertEqual(simulator._peak_total_assets, Decimal("750"))
+
+    def test_drawdown_is_zero_when_assets_reach_new_peak(self) -> None:
+        simulator = _make_simulator(drawdown_penalty_rate="2")
+        simulator.reset(initial_weights_bips={KNOWN_MARKET_IDS[0]: 10_000})
+
+        next_state, reward, _, info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
+
+        self.assertGreater(float(next_state.total_assets), 1000.0)
+        self.assertClose(info["drawdown"], 0.0)
+        self.assertClose(info["drawdown_penalty"], 0.0)
+        self.assertClose(
+            reward,
+            info["earned_yield"] - info["gas_cost"] - info["turnover_penalty"] - info["drawdown_penalty"],
+        )
+
+    def test_drawdown_penalty_equals_coefficient_times_current_drawdown(self) -> None:
+        simulator = _make_simulator(
+            gas_price_wei="1000000000000000000000",
+            rebalance_gas_units=1,
+            drawdown_penalty_rate="2",
+        )
+        simulator.reset(initial_weights_bips={KNOWN_MARKET_IDS[0]: 10_000})
+
+        _, _, _, first_info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
+        self.assertClose(first_info["drawdown"], 0.0)
+
+        next_state, reward, _, second_info = simulator.step({KNOWN_MARKET_IDS[1]: 10_000})
+
+        self.assertGreater(second_info["running_peak_total_assets"], float(next_state.total_assets))
+        self.assertGreater(second_info["drawdown"], 0.0)
+        self.assertClose(
+            second_info["drawdown_penalty"],
+            2.0 * second_info["drawdown"],
+            rel_tol=1e-9,
+            abs_tol=1e-9,
+        )
+        self.assertClose(
+            reward,
+            second_info["earned_yield"]
+            - second_info["gas_cost"]
+            - second_info["turnover_penalty"]
+            - second_info["drawdown_penalty"],
+            rel_tol=1e-9,
+            abs_tol=1e-9,
+        )
+        self.assertIn("drawdown_penalty", second_info["reward_breakdown"])
+
+    def test_transition_generation_reward_breakdown_includes_drawdown_penalty(self) -> None:
+        simulator = _make_simulator(drawdown_penalty_rate="1.5")
+        simulator.reset()
+
+        _, reward, _, info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
+
+        self.assertIn("drawdown_penalty", info)
+        self.assertIn("drawdown_penalty", info["reward_breakdown"])
+        self.assertClose(
+            reward,
+            info["reward_breakdown"]["reward"],
+            rel_tol=1e-9,
+            abs_tol=1e-9,
+        )
 
 
 if __name__ == "__main__":

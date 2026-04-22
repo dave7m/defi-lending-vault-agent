@@ -75,6 +75,7 @@ class RewardBreakdown:
     earned_yield: Decimal
     gas_cost: Decimal
     turnover_penalty: Decimal
+    drawdown_penalty: Decimal
 
     def to_dict(self) -> dict[str, float]:
         return {
@@ -82,6 +83,7 @@ class RewardBreakdown:
             "earned_yield": float(self.earned_yield),
             "gas_cost": float(self.gas_cost),
             "turnover_penalty": float(self.turnover_penalty),
+            "drawdown_penalty": float(self.drawdown_penalty),
         }
 
 
@@ -89,11 +91,13 @@ def compute_simulator_reward(
     earned_yield: Decimal,
     gas_cost: Decimal,
     turnover_penalty: Decimal,
+    drawdown_penalty: Decimal,
 ) -> RewardBreakdown:
-    reward = earned_yield - gas_cost - turnover_penalty
+    reward = earned_yield - gas_cost - turnover_penalty - drawdown_penalty
     return RewardBreakdown(
         reward=reward,
         earned_yield=earned_yield,
         gas_cost=gas_cost,
         turnover_penalty=turnover_penalty,
+        drawdown_penalty=drawdown_penalty,
     )

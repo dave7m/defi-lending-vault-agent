@@ -135,6 +135,7 @@ class MarketDrivenVaultSimulator:
         self.reward_config = reward_config or RewardConfig()
         self._index = 0
         self._state: SimulatorState | None = None
+        self._peak_total_assets: Decimal = DECIMAL_ZERO
 
     @classmethod
     def from_json_dataset(
@@ -198,6 +199,7 @@ class MarketDrivenVaultSimulator:
         idle_assets = total_assets - sum(per_market_assets.values(), start=DECIMAL_ZERO)
 
         self._index = start_index
+        self._peak_total_assets = total_assets
         self._state = self._build_state(
             timestamp=self.timeline[start_index].timestamp,
             total_assets=total_assets,
@@ -320,14 +322,22 @@ class MarketDrivenVaultSimulator:
             next_market_assets[market_id] = rebalanced_assets[market_id] + market_yield
             earned_yield += market_yield
 
+        next_total_assets = rebalanced_idle_assets + sum(
+            next_market_assets.values(), start=DECIMAL_ZERO
+        )
+        running_peak_total_assets = max(self._peak_total_assets, next_total_assets)
+        if running_peak_total_assets > DECIMAL_ZERO:
+            current_drawdown = (
+                running_peak_total_assets - next_total_assets
+            ) / running_peak_total_assets
+        else:
+            current_drawdown = DECIMAL_ZERO
+        drawdown_penalty = current_drawdown * self.reward_config.drawdown_penalty_rate
         reward_breakdown = compute_simulator_reward(
             earned_yield=earned_yield,
             gas_cost=gas_cost,
             turnover_penalty=turnover_penalty,
-        )
-
-        next_total_assets = rebalanced_idle_assets + sum(
-            next_market_assets.values(), start=DECIMAL_ZERO
+            drawdown_penalty=drawdown_penalty,
         )
         next_state = self._build_state(
             timestamp=next_row.timestamp,
@@ -340,6 +350,7 @@ class MarketDrivenVaultSimulator:
 
         self._index += 1
         self._state = next_state
+        self._peak_total_assets = running_peak_total_assets
 
         info = {
             "timestamp": current_row.timestamp,
@@ -350,6 +361,9 @@ class MarketDrivenVaultSimulator:
             "turnover_bips": turnover_bips,
             "gas_cost": float(gas_cost),
             "turnover_penalty": float(turnover_penalty),
+            "drawdown": float(current_drawdown),
+            "drawdown_penalty": float(drawdown_penalty),
+            "running_peak_total_assets": float(running_peak_total_assets),
             "transaction_cost": float(transaction_cost),
             "earned_yield": float(earned_yield),
             "reward_breakdown": reward_breakdown.to_dict(),
