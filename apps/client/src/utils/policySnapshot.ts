@@ -26,12 +26,14 @@ export function buildPolicySnapshot(vaultData: VaultV2Data, gasPriceWei: string)
     perMarketCurrentAssets,
     markets: vaultData.marketsV1Data.markets.map((market) => ({
       marketId: market.id,
-      supplyApyBips: 0,
-      borrowApyBips: 0,
-      utilizationBips: utilizationBipsFromMarketState(
-        market.state.totalSupplyAssets,
-        market.state.totalBorrowAssets,
-      ),
+      supplyApyBips: requireApyBips(market, "supplyApyBips"),
+      borrowApyBips: requireApyBips(market, "borrowApyBips"),
+      utilizationBips:
+        market.utilizationBips ??
+        utilizationBipsFromMarketState(
+          market.state.totalSupplyAssets,
+          market.state.totalBorrowAssets,
+        ),
       totalSupplyAssets: market.state.totalSupplyAssets.toString(),
       totalBorrowAssets: market.state.totalBorrowAssets.toString(),
       vaultAllocationAssets: market.vaultAssets.toString(),
@@ -39,4 +41,16 @@ export function buildPolicySnapshot(vaultData: VaultV2Data, gasPriceWei: string)
   };
 
   return SnapshotSchema.parse(snapshot);
+}
+
+function requireApyBips(
+  market: VaultV2Data["marketsV1Data"]["markets"][number],
+  field: "supplyApyBips" | "borrowApyBips",
+): number {
+  const value = market[field];
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  throw new Error(`Missing live ${field} for market ${market.id}`);
 }

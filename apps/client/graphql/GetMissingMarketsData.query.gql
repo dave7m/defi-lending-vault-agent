@@ -18,6 +18,8 @@ query getMissingMarketsData($uniqueKeys: [String!]!, $chainId: Int!) {
         supplyShares
         borrowAssets
         borrowShares
+        supplyApy
+        borrowApy
         rateAtTarget
         fee
         timestamp

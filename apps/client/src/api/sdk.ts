@@ -29,6 +29,8 @@ export const GetMarketV1AdapterPositionsDocument = gql`
           supplyShares
           borrowAssets
           borrowShares
+          supplyApy
+          borrowApy
           rateAtTarget
           fee
           timestamp
@@ -59,6 +61,8 @@ export const GetMissingMarketsDataDocument = gql`
         supplyShares
         borrowAssets
         borrowShares
+        supplyApy
+        borrowApy
         rateAtTarget
         fee
         timestamp

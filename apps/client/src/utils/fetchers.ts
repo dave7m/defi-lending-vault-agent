@@ -16,6 +16,21 @@ import { apiSdk } from "../api/index.js";
 import { marketV1CapId } from "./capsIds.js";
 import type { MarketV1CapAPIData, MarketV1Data, VaultV2Data } from "./types";
 
+function apyToBips(value: number | string | null | undefined): number | undefined {
+  if (value == null) return undefined;
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return undefined;
+  return Math.round(numericValue * 10_000);
+}
+
+function utilizationBipsFromMarketState(
+  totalSupplyAssets: bigint,
+  totalBorrowAssets: bigint,
+): number {
+  if (totalSupplyAssets <= 0n) return 0;
+  return Number((totalBorrowAssets * 10_000n) / totalSupplyAssets);
+}
+
 function marketUniqueKeyFromParams(params: {
   loanToken: Address;
   collateralToken: Address;
@@ -208,6 +223,12 @@ async function getAdapterMarkets(
         caps: { absolute: caps.absoluteCap, relative: caps.relativeCap },
         vaultAssets: BigInt(position.state?.supplyAssets ?? "0"),
         rateAtTarget: BigInt(position.market.state?.rateAtTarget ?? "0"),
+        supplyApyBips: apyToBips(position.market.state?.supplyApy),
+        borrowApyBips: apyToBips(position.market.state?.borrowApy),
+        utilizationBips: utilizationBipsFromMarketState(
+          BigInt(position.market.state?.supplyAssets ?? "0"),
+          BigInt(position.market.state?.borrowAssets ?? "0"),
+        ),
       };
     }),
   );
@@ -257,6 +278,12 @@ async function getMissingMarketsData(
         caps: { absolute: caps.absoluteCap, relative: caps.relativeCap },
         vaultAssets: 0n,
         rateAtTarget: BigInt(market.state?.rateAtTarget ?? "0"),
+        supplyApyBips: apyToBips(market.state?.supplyApy),
+        borrowApyBips: apyToBips(market.state?.borrowApy),
+        utilizationBips: utilizationBipsFromMarketState(
+          BigInt(market.state?.supplyAssets ?? "0"),
+          BigInt(market.state?.borrowAssets ?? "0"),
+        ),
       };
     }),
   );

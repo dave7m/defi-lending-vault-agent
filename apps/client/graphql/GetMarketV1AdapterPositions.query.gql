@@ -22,6 +22,8 @@ query getMarketV1AdapterPositions($address: String!, $chainId: Int!) {
           supplyShares
           borrowAssets
           borrowShares
+          supplyApy
+          borrowApy
           rateAtTarget
           fee
           timestamp
