@@ -2,9 +2,15 @@ import type { StrategyName } from "@vault-v2-reallocation-bot/config";
 import type { Chain, Client, Transport } from "viem";
 
 import { PythonAgentStrategy } from "./marketV1/pythonAgent";
+import { RuleBasedStrategy } from "./marketV1/ruleBased";
 import { SmokeTestReallocate } from "./marketV1/smokeTest";
 import { StaticStrategy } from "./marketV1/static";
 import type { Strategy } from "./strategy";
+
+type SupportedStrategyName =
+  | StrategyName
+  | "ruleBasedApyChasing"
+  | "ruleBasedApyTvl";
 
 /**
  * Creates a strategy instance based on the strategy name from config.
@@ -13,11 +19,15 @@ import type { Strategy } from "./strategy";
  */
 export function createStrategy(
   client: Client<Transport, Chain>,
-  strategyName: StrategyName,
+  strategyName: SupportedStrategyName,
 ): Strategy {
   switch (strategyName) {
     case "smokeTest":
       return new SmokeTestReallocate();
+    case "ruleBasedApyChasing":
+      return new RuleBasedStrategy("apyChasing");
+    case "ruleBasedApyTvl":
+      return new RuleBasedStrategy("apyTvl");
     case "staticEqual":
       return new StaticStrategy("equal");
     case "staticTvl":
