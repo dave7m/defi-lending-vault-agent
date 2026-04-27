@@ -32,6 +32,8 @@ from .types import KNOWN_MARKET_IDS, RewardConfig
 
 LOGGER = logging.getLogger(__name__)
 
+DEFAULT_REPORT_BASELINE_POLICY_NAMES = ("no_op", "equal_weight")
+
 
 def build_evaluation_policies(
     *,
@@ -40,7 +42,14 @@ def build_evaluation_policies(
 ):
     LOGGER.info("Loading RL checkpoint from %s", checkpoint_path)
     rl_policy = load_td3bc_policy(checkpoint_path)
-    policies = {"td3_bc": rl_policy, **build_baseline_policies()}
+    python_baselines = build_baseline_policies()
+    policies = {
+        "td3_bc": rl_policy,
+        **{
+            policy_name: python_baselines[policy_name]
+            for policy_name in DEFAULT_REPORT_BASELINE_POLICY_NAMES
+        },
+    }
     LOGGER.info("Loaded Python policies: %s", ", ".join(policies.keys()))
     if include_ts_external_policies:
         LOGGER.info("Including TS external baseline policies")

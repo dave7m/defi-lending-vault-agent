@@ -99,5 +99,7 @@ def build_external_baseline_policies() -> dict[str, object]:
     shared_worker = TsPolicyWorker(timeout_seconds=DEFAULT_TS_WORKER_TIMEOUT_SECONDS)
     return {
         "ts_static_equal": TsStaticPolicyAdapter(strategy_variant="equal", worker=shared_worker),
+        "ts_static_tvl": TsStaticPolicyAdapter(strategy_variant="tvlWeighted", worker=shared_worker),
+        "ts_rule_apy": TsRulePolicyAdapter(strategy_variant="apyChasing", worker=shared_worker),
         "ts_rule_apy_tvl": TsRulePolicyAdapter(strategy_variant="apyTvl", worker=shared_worker),
     }

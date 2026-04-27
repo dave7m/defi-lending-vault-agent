@@ -133,6 +133,8 @@ class BacktestEvaluationTest(unittest.TestCase):
             self.assertTrue(trajectory_path.exists())
             self.assertIn("td3_bc", results)
             self.assertNotIn("ts_static_equal", results)
+            self.assertNotIn("ts_static_tvl", results)
+            self.assertNotIn("ts_rule_apy", results)
             self.assertNotIn("ts_rule_apy_tvl", results)
             self.assertGreater(results["td3_bc"].metrics["num_steps"], 0)
 
@@ -223,12 +225,19 @@ class BacktestEvaluationTest(unittest.TestCase):
                 checkpoint_path=checkpoint_path,
             )
 
-            self.assertIn("td3_bc", policies)
-            self.assertIn("rule_based", policies)
-            self.assertIn("equal_weight", policies)
-            self.assertIn("no_op", policies)
-            self.assertIn("ts_static_equal", policies)
-            self.assertIn("ts_rule_apy_tvl", policies)
+            self.assertEqual(
+                tuple(policies.keys()),
+                (
+                    "td3_bc",
+                    "no_op",
+                    "equal_weight",
+                    "ts_static_equal",
+                    "ts_static_tvl",
+                    "ts_rule_apy",
+                    "ts_rule_apy_tvl",
+                ),
+            )
+            self.assertNotIn("rule_based", policies)
 
     def test_evaluation_policy_set_can_disable_ts_external_policies(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -259,7 +268,10 @@ class BacktestEvaluationTest(unittest.TestCase):
             )
 
             self.assertNotIn("ts_static_equal", policies)
+            self.assertNotIn("ts_static_tvl", policies)
+            self.assertNotIn("ts_rule_apy", policies)
             self.assertNotIn("ts_rule_apy_tvl", policies)
+            self.assertEqual(tuple(policies.keys()), ("td3_bc", "no_op", "equal_weight"))
 
     def test_market_order_compatibility_check_fails_fast(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

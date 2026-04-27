@@ -88,9 +88,18 @@ python -m python.training.train_td3bc_multi_seed \
 
 By default, `python.training.evaluation` now includes:
 
-- the TD3-BC policy
-- Python baseline policies
-- TS static and rule-based baseline policies via the canonical runner adapter
+- `td3_bc`
+- `no_op`
+- `equal_weight`
+- `ts_static_equal`
+- `ts_static_tvl`
+- `ts_rule_apy`
+- `ts_rule_apy_tvl`
+
+The TS-backed baselines run through the canonical TS worker adapter, preserving
+the TS strategy cap, idle-reserve, and rebalance-threshold semantics. The older
+Python-native `rule_based` helper remains available for internal experiments but
+is not part of the default report-facing comparison set.
 
 Expected evaluation artifacts:
 
