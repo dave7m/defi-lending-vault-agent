@@ -16,7 +16,16 @@
       "volatility_window_steps": 24,
       "rebalance_materiality_bips": 10
     },
-    "external_policy_mode": "enabled"
+    "external_policy_mode": "enabled",
+    "trajectory_paths": {
+      "td3_bc": "python/data/processed/trajectories/trajectory_td3_bc.csv",
+      "no_op": "python/data/processed/trajectories/trajectory_no_op.csv",
+      "equal_weight": "python/data/processed/trajectories/trajectory_equal_weight.csv",
+      "ts_static_equal": "python/data/processed/trajectories/trajectory_ts_static_equal.csv",
+      "ts_static_tvl": "python/data/processed/trajectories/trajectory_ts_static_tvl.csv",
+      "ts_rule_apy": "python/data/processed/trajectories/trajectory_ts_rule_apy.csv",
+      "ts_rule_apy_tvl": "python/data/processed/trajectories/trajectory_ts_rule_apy_tvl.csv"
+    }
   },
   "policies": {
     "td3_bc": {

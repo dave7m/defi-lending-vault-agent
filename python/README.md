@@ -122,6 +122,36 @@ target weights, APY/utilization snapshots, and reward decomposition fields. The
 summary JSON metadata includes a `trajectory_paths` map for the evaluated
 policies.
 
+Generate report-ready comparison plots from the saved evaluation artifacts:
+
+```bash
+python -m python.training.plot_evaluation_results
+```
+
+By default this reads `python/data/processed/evaluation_summary.json` and
+`python/data/processed/trajectories/`, then writes PNGs under
+`python/data/processed/plots/`. Useful options:
+
+```bash
+python -m python.training.plot_evaluation_results \
+  --evaluation-dir python/data/processed \
+  --output-dir python/data/processed/plots
+
+python -m python.training.plot_evaluation_results \
+  --evaluation-dir python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation \
+  --output-dir python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/plots
+```
+
+Generated plots include:
+
+- `equity_curves.png`
+- `allocation_weights_<policy_name>.png`
+- `cumulative_gas_by_strategy.png`
+- `cumulative_turnover_by_strategy.png`
+- `material_reallocation_counts_by_strategy.png`
+- `reward_curves_by_strategy.png`
+- `utility_summary.png`
+
 The shared Python simulator and reporting pipeline remain authoritative. TS-backed baselines still preserve their own cap, idle-reserve, and rebalance-threshold semantics.
 TS-backed baseline evaluation now uses a persistent TS worker over stdin/stdout for performance; canonical input/output semantics are unchanged.
 Transition datasets and learned-policy checkpoints now carry an explicit gas-aware state schema version. Regenerate cached transitions or checkpoints if they predate the current state layout.
