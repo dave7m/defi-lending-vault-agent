@@ -27,7 +27,6 @@ import matplotlib.pyplot as plt
 CANONICAL_POLICY_ORDER = (
     "td3_bc",
     "no_op",
-    "equal_weight",
     "ts_static_equal",
     "ts_static_tvl",
     "ts_rule_apy",
@@ -94,7 +93,7 @@ def load_evaluation_artifacts(
     selected_policy_names = (
         [policy for policy in available_policy_names if policy in set(policy_filter)]
         if policy_filter is not None
-        else available_policy_names
+        else [policy for policy in CANONICAL_POLICY_ORDER if policy in policies_payload]
     )
     missing_filters = (
         [policy for policy in policy_filter if policy not in policies_payload]
@@ -104,7 +103,7 @@ def load_evaluation_artifacts(
     if missing_filters:
         raise ValueError(f"requested policies are absent from summary: {', '.join(missing_filters)}")
     if not selected_policy_names:
-        raise ValueError("no policies selected for plotting")
+        selected_policy_names = available_policy_names
 
     resolved_trajectory_dir = trajectory_dir or evaluation_dir / "trajectories"
     trajectory_paths = resolve_trajectory_paths(
@@ -424,7 +423,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--policies",
         default="",
-        help="Optional comma-separated policy filter. Defaults to all policies in the summary.",
+        help=(
+            "Optional comma-separated policy filter. Defaults to the canonical "
+            "report-facing policy set when present."
+        ),
     )
     return parser.parse_args()
 

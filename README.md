@@ -189,8 +189,11 @@ The multi-seed workflow writes per-seed checkpoints/evaluation outputs and aggre
 JSON/CSV summaries under `python/data/processed/td3bc_multi_seed/`. See
 `python/README.md` for the artifact layout and options.
 
-The default report-facing comparison set is `td3_bc`, `no_op`, `equal_weight`,
+The default report-facing comparison set is `td3_bc`, `no_op`,
 `ts_static_equal`, `ts_static_tvl`, `ts_rule_apy`, and `ts_rule_apy_tvl`.
+`ts_static_equal` is the report-facing equal-weight baseline because it preserves
+the live TypeScript strategy semantics; the Python-native `equal_weight` helper
+remains available for internal sanity checks and transition setup.
 Canonical evaluation writes one trajectory CSV per evaluated policy under
 `python/data/processed/trajectories/` for report plotting and deeper analysis.
 Generate report figures with:

@@ -33,7 +33,7 @@ from .types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS, RewardConfig
 
 LOGGER = logging.getLogger(__name__)
 
-DEFAULT_REPORT_BASELINE_POLICY_NAMES = ("no_op", "equal_weight")
+DEFAULT_REPORT_BASELINE_POLICY_NAMES = ("no_op",)
 
 
 def _resolve_trajectory_output_dir(trajectory_output_path: str | Path) -> Path:

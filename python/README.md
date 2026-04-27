@@ -93,7 +93,6 @@ By default, `python.training.evaluation` now includes:
 
 - `td3_bc`
 - `no_op`
-- `equal_weight`
 - `ts_static_equal`
 - `ts_static_tvl`
 - `ts_rule_apy`
@@ -101,8 +100,11 @@ By default, `python.training.evaluation` now includes:
 
 The TS-backed baselines run through the canonical TS worker adapter, preserving
 the TS strategy ranking/weighting, rebalance-threshold, and min-delta semantics.
-The older Python-native `rule_based` helper remains available for internal
-experiments but is not part of the default report-facing comparison set.
+`ts_static_equal` is the report-facing equal-weight baseline because it preserves
+the live TypeScript strategy semantics. The older Python-native `equal_weight`
+and `rule_based` helpers remain available for transition setup, tests, and
+internal experiments, but are not part of the default report-facing comparison
+set.
 
 Expected evaluation artifacts:
 
@@ -110,7 +112,6 @@ Expected evaluation artifacts:
 - `python/data/processed/evaluation_summary.csv`
 - `python/data/processed/trajectories/trajectory_td3_bc.csv`
 - `python/data/processed/trajectories/trajectory_no_op.csv`
-- `python/data/processed/trajectories/trajectory_equal_weight.csv`
 - `python/data/processed/trajectories/trajectory_ts_static_equal.csv`
 - `python/data/processed/trajectories/trajectory_ts_static_tvl.csv`
 - `python/data/processed/trajectories/trajectory_ts_rule_apy.csv`
@@ -132,7 +133,9 @@ python -m python.training.plot_evaluation_results
 
 By default this reads `python/data/processed/evaluation_summary.json` and
 `python/data/processed/trajectories/`, then writes PNGs under
-`python/data/processed/plots/`. Useful options:
+`python/data/processed/plots/` for the canonical report-facing policy set.
+Use `--policies` to explicitly plot internal/debug baselines from older or
+custom summaries. Useful options:
 
 ```bash
 python -m python.training.plot_evaluation_results \

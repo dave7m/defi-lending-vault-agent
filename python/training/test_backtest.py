@@ -136,7 +136,6 @@ class BacktestEvaluationTest(unittest.TestCase):
             expected_trajectory_names = {
                 "trajectory_td3_bc.csv",
                 "trajectory_no_op.csv",
-                "trajectory_equal_weight.csv",
             }
             self.assertEqual(
                 {path.name for path in trajectory_path.glob("trajectory_*.csv")},
@@ -146,9 +145,9 @@ class BacktestEvaluationTest(unittest.TestCase):
                 summary_payload = json.load(handle)
             self.assertEqual(
                 set(summary_payload["metadata"]["trajectory_paths"].keys()),
-                {"td3_bc", "no_op", "equal_weight"},
+                {"td3_bc", "no_op"},
             )
-            with (trajectory_path / "trajectory_equal_weight.csv").open(
+            with (trajectory_path / "trajectory_no_op.csv").open(
                 "r", encoding="utf-8", newline=""
             ) as handle:
                 trajectory_rows = list(csv.DictReader(handle))
@@ -158,6 +157,8 @@ class BacktestEvaluationTest(unittest.TestCase):
             self.assertIn("drawdown", trajectory_rows[0])
             self.assertIn(f"{KNOWN_MARKET_IDS[0]}_weight_bips", trajectory_rows[0])
             self.assertIn("td3_bc", results)
+            self.assertIn("no_op", results)
+            self.assertNotIn("equal_weight", results)
             self.assertNotIn("ts_static_equal", results)
             self.assertNotIn("ts_static_tvl", results)
             self.assertNotIn("ts_rule_apy", results)
@@ -257,7 +258,6 @@ class BacktestEvaluationTest(unittest.TestCase):
                 (
                     "td3_bc",
                     "no_op",
-                    "equal_weight",
                     "ts_static_equal",
                     "ts_static_tvl",
                     "ts_rule_apy",
@@ -299,7 +299,8 @@ class BacktestEvaluationTest(unittest.TestCase):
             self.assertNotIn("ts_static_tvl", policies)
             self.assertNotIn("ts_rule_apy", policies)
             self.assertNotIn("ts_rule_apy_tvl", policies)
-            self.assertEqual(tuple(policies.keys()), ("td3_bc", "no_op", "equal_weight"))
+            self.assertNotIn("equal_weight", policies)
+            self.assertEqual(tuple(policies.keys()), ("td3_bc", "no_op"))
 
     def test_market_order_compatibility_check_fails_fast(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
