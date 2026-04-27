@@ -51,6 +51,40 @@ def _make_timeline() -> list:
     return load_market_timeline(dataset, market_ids=KNOWN_MARKET_IDS)
 
 
+def _make_low_liquidity_exit_timeline() -> list:
+    rows = []
+    for timestamp in (1_700_000_000, 1_700_003_600):
+        rows.append(
+            {
+                "timestamp": timestamp,
+                "markets": {
+                    KNOWN_MARKET_IDS[0]: {
+                        "supplyApyBips": 0,
+                        "borrowApyBips": 0,
+                        "utilizationBips": 9500,
+                        "totalSupplyAssets": "1000",
+                        "totalBorrowAssets": "950",
+                    },
+                    KNOWN_MARKET_IDS[1]: {
+                        "supplyApyBips": 0,
+                        "borrowApyBips": 0,
+                        "utilizationBips": 5000,
+                        "totalSupplyAssets": "1000",
+                        "totalBorrowAssets": "500",
+                    },
+                    KNOWN_MARKET_IDS[2]: {
+                        "supplyApyBips": 0,
+                        "borrowApyBips": 0,
+                        "utilizationBips": 5000,
+                        "totalSupplyAssets": "1000",
+                        "totalBorrowAssets": "500",
+                    },
+                },
+            }
+        )
+    return load_market_timeline({"rows": rows}, market_ids=KNOWN_MARKET_IDS)
+
+
 def _make_simulator(
     *,
     gas_price_wei: str = "0",
@@ -199,6 +233,27 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
             float(next_state.per_market_current_assets[KNOWN_MARKET_IDS[1]]),
             300.015,
         )
+        self.assertAccountingInvariants(next_state)
+
+    def test_deallocation_is_capped_by_available_market_liquidity(self) -> None:
+        simulator = MarketDrivenVaultSimulator(
+            timeline=_make_low_liquidity_exit_timeline(),
+            market_ids=KNOWN_MARKET_IDS,
+            initial_total_assets="1000",
+        )
+        simulator.reset(initial_weights_bips={KNOWN_MARKET_IDS[0]: 10_000})
+
+        next_state, _, _, info = simulator.step({KNOWN_MARKET_IDS[1]: 10_000})
+
+        self.assertTrue(info["material_reallocation"])
+        self.assertClose(info["desired_deallocation_assets"], 1000.0)
+        self.assertClose(info["available_liquidity_assets"], 50.0)
+        self.assertClose(info["executed_deallocation_assets"], 50.0)
+        self.assertClose(info["constrained_deallocation_assets"], 950.0)
+        self.assertClose(info["per_market_outflows"][KNOWN_MARKET_IDS[0]], 50.0)
+        self.assertClose(info["per_market_inflows"][KNOWN_MARKET_IDS[1]], 50.0)
+        self.assertClose(float(next_state.per_market_current_assets[KNOWN_MARKET_IDS[0]]), 950.0)
+        self.assertClose(float(next_state.per_market_current_assets[KNOWN_MARKET_IDS[1]]), 50.0)
         self.assertAccountingInvariants(next_state)
 
     def test_invalid_weight_sum_is_rejected(self) -> None:

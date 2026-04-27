@@ -24,7 +24,7 @@ try:
         make_yield_chasing_policy,
         resolve_initial_weights,
     )
-    from .types import KNOWN_MARKET_IDS
+    from .types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS
 except ImportError:
     import sys
 
@@ -38,7 +38,7 @@ except ImportError:
         make_yield_chasing_policy,
         resolve_initial_weights,
     )
-    from training.types import KNOWN_MARKET_IDS
+    from training.types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS
 
 
 def ensure_processed_dir() -> Path:
@@ -58,20 +58,20 @@ def load_or_generate_transition_payload() -> dict:
     simulator = MarketDrivenVaultSimulator.from_json_dataset(
         raw_dataset_path,
         market_ids=KNOWN_MARKET_IDS,
-        initial_total_assets="1000000",
+        initial_total_assets=DEFAULT_INITIAL_TOTAL_ASSETS,
     )
     initial_weights = resolve_initial_weights(KNOWN_MARKET_IDS, setup="equal_weight")
     rollout = generate_transition_rollout(
         simulator=simulator,
         policy_fn=make_yield_chasing_policy(),
-        initial_total_assets="1000000",
+        initial_total_assets=DEFAULT_INITIAL_TOTAL_ASSETS,
         initial_weights_bips=initial_weights,
     )
     payload = {
         "source_dataset": str(raw_dataset_path),
         "behavior_policy": "yield_chasing",
         "initial_setup": "equal_weight",
-        "initial_total_assets": "1000000",
+        "initial_total_assets": DEFAULT_INITIAL_TOTAL_ASSETS,
         "initial_market_weights_bips": initial_weights,
         "state_feature_names": rollout.state_feature_names,
         "action_feature_names": rollout.action_feature_names,

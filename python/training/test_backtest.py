@@ -84,6 +84,7 @@ class BacktestEvaluationTest(unittest.TestCase):
             "state_schema_version": STATE_SCHEMA_VERSION,
             "state_feature_names": get_state_feature_names(resolved_market_ids),
             "action_feature_names": get_action_feature_names(resolved_market_ids),
+            "initial_total_assets": "1000",
             "train_state_stats": {
                 "mean": splits.train.state_stats.mean,
                 "std": splits.train.state_stats.std,
@@ -248,6 +249,7 @@ class BacktestEvaluationTest(unittest.TestCase):
 
             policies = build_evaluation_policies(
                 checkpoint_path=checkpoint_path,
+                initial_total_assets="1000",
             )
 
             self.assertEqual(
@@ -289,6 +291,7 @@ class BacktestEvaluationTest(unittest.TestCase):
 
             policies = build_evaluation_policies(
                 checkpoint_path=checkpoint_path,
+                initial_total_assets="1000",
                 include_ts_external_policies=False,
             )
 
@@ -350,6 +353,8 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "material_reallocation_steps": 1,
                     "target_change_steps": 3,
                     "zero_turnover_rebalance_steps": 2,
+                    "number_of_liquidity_constrained_steps": 0,
+                    "total_constrained_deallocation_assets": 0.0,
                     "total_gas_cost": 0.5,
                     "max_drawdown": 0.0,
                     "sharpe_like_ratio": 1.2,
@@ -368,6 +373,8 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "material_reallocation_steps": 1,
                     "target_change_steps": 2,
                     "zero_turnover_rebalance_steps": 1,
+                    "number_of_liquidity_constrained_steps": 0,
+                    "total_constrained_deallocation_assets": 0.0,
                     "total_gas_cost": 0.4,
                     "max_drawdown": 0.0,
                     "sharpe_like_ratio": 1.1,
@@ -390,6 +397,8 @@ class BacktestEvaluationTest(unittest.TestCase):
             self.assertIn("material_reallocation_steps", reader.fieldnames)
             self.assertIn("target_change_steps", reader.fieldnames)
             self.assertIn("zero_turnover_rebalance_steps", reader.fieldnames)
+            self.assertIn("number_of_liquidity_constrained_steps", reader.fieldnames)
+            self.assertIn("total_constrained_deallocation_assets", reader.fieldnames)
 
     def test_equal_weight_reallocation_count_uses_material_execution(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -436,6 +445,8 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "material_reallocation_steps": 2,
                     "target_change_steps": 5,
                     "zero_turnover_rebalance_steps": 3,
+                    "number_of_liquidity_constrained_steps": 1,
+                    "total_constrained_deallocation_assets": 12.0,
                     "max_drawdown": 0.0,
                     "sharpe_like_ratio": 1.0,
                     "best_validation_policy_loss": 0.2,
@@ -452,6 +463,8 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "material_reallocation_steps": 4,
                     "target_change_steps": 6,
                     "zero_turnover_rebalance_steps": 2,
+                    "number_of_liquidity_constrained_steps": 3,
+                    "total_constrained_deallocation_assets": 18.0,
                     "max_drawdown": 0.01,
                     "sharpe_like_ratio": 2.0,
                     "best_validation_policy_loss": 0.1,
@@ -466,6 +479,8 @@ class BacktestEvaluationTest(unittest.TestCase):
         self.assertEqual(stats["number_of_reallocations"]["mean"], 3.0)
         self.assertEqual(stats["material_reallocation_steps"]["mean"], 3.0)
         self.assertEqual(stats["target_change_steps"]["mean"], 5.5)
+        self.assertEqual(stats["number_of_liquidity_constrained_steps"]["mean"], 2.0)
+        self.assertEqual(stats["total_constrained_deallocation_assets"]["mean"], 15.0)
 
     def test_multi_seed_runner_writes_aggregate_artifacts_with_stable_layout(self) -> None:
         class FakeArtifact:
@@ -484,6 +499,8 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "material_reallocation_steps": seed,
                     "target_change_steps": seed + 1,
                     "zero_turnover_rebalance_steps": 1,
+                    "number_of_liquidity_constrained_steps": seed + 2,
+                    "total_constrained_deallocation_assets": float(seed * 3),
                     "total_gas_cost": seed / 10.0,
                     "max_drawdown": seed / 10000.0,
                     "sharpe_like_ratio": float(seed),

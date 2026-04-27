@@ -100,6 +100,7 @@ class TD3BCPolicyAdapter:
     action_dim: int
     state_feature_names: list[str]
     action_feature_names: list[str]
+    initial_total_assets: str | None = None
 
     def __call__(self, state: SimulatorState) -> dict[str, int]:
         target_weights = self.predict_target_weights_for_state(state)
@@ -129,7 +130,7 @@ class TD3BCPolicyAdapter:
 
 def _require_checkpoint_metadata(
     checkpoint: Mapping[str, Any],
-) -> tuple[NormalizationStats, list[str], int, int, list[str], list[str]]:
+) -> tuple[NormalizationStats, list[str], int, int, list[str], list[str], str | None]:
     metadata = checkpoint.get("metadata", {})
     if not isinstance(metadata, dict):
         raise ValueError("checkpoint metadata is missing or malformed")
@@ -194,7 +195,17 @@ def _require_checkpoint_metadata(
     if action_feature_names != expected_action_feature_names:
         raise ValueError("checkpoint action_feature_names are incompatible with the current action layout")
 
-    return state_stats, market_ids, state_dim, action_dim, state_feature_names, action_feature_names
+    initial_total_assets = metadata.get("initial_total_assets")
+
+    return (
+        state_stats,
+        market_ids,
+        state_dim,
+        action_dim,
+        state_feature_names,
+        action_feature_names,
+        str(initial_total_assets) if initial_total_assets is not None else None,
+    )
 
 
 def load_td3bc_policy(
@@ -210,6 +221,7 @@ def load_td3bc_policy(
         action_dim,
         state_feature_names,
         action_feature_names,
+        initial_total_assets,
     ) = _require_checkpoint_metadata(checkpoint)
 
     if state_dim != checkpoint["actor"]["net.0.weight"].shape[1]:
@@ -231,4 +243,5 @@ def load_td3bc_policy(
         action_dim=action_dim,
         state_feature_names=state_feature_names,
         action_feature_names=action_feature_names,
+        initial_total_assets=initial_total_assets,
     )

@@ -20,6 +20,7 @@ from .simulator import MarketDrivenVaultSimulator, load_market_timeline
 from .types import (
     BIPS_DENOMINATOR,
     GasModelConfig,
+    DEFAULT_INITIAL_TOTAL_ASSETS,
     HOURS_PER_YEAR,
     IDLE_KEY,
     KNOWN_MARKET_IDS,
@@ -51,6 +52,8 @@ EVALUATION_SUMMARY_FIELDNAMES = [
     "material_reallocation_steps",
     "target_change_steps",
     "zero_turnover_rebalance_steps",
+    "number_of_liquidity_constrained_steps",
+    "total_constrained_deallocation_assets",
     "total_gas_cost",
     "max_drawdown",
     "sharpe_like_ratio",
@@ -61,7 +64,7 @@ def create_simulator_from_dataset(
     dataset_path: str | Path,
     *,
     market_ids: Sequence[str] | None = None,
-    initial_total_assets: Decimal | int | float | str = "1000000",
+    initial_total_assets: Decimal | int | float | str = DEFAULT_INITIAL_TOTAL_ASSETS,
     reward_config: RewardConfig | None = None,
 ) -> MarketDrivenVaultSimulator:
     return MarketDrivenVaultSimulator.from_json_dataset(
@@ -77,7 +80,7 @@ def build_test_window_simulator(
     transitions_path: str | Path,
     *,
     market_ids: Sequence[str] | None = None,
-    initial_total_assets: Decimal | int | float | str = "1000000",
+    initial_total_assets: Decimal | int | float | str = DEFAULT_INITIAL_TOTAL_ASSETS,
     reward_config: RewardConfig | None = None,
     train_ratio: float = 0.70,
     val_ratio: float = 0.15,
@@ -201,6 +204,18 @@ def _trajectory_row(
         "candidate_turnover_bips": int(
             resolved_info.get("candidate_turnover_bips", resolved_info.get("turnover_bips", 0))
         ),
+        "desired_deallocation_assets": float(
+            resolved_info.get("desired_deallocation_assets", 0.0)
+        ),
+        "executed_deallocation_assets": float(
+            resolved_info.get("executed_deallocation_assets", 0.0)
+        ),
+        "constrained_deallocation_assets": float(
+            resolved_info.get("constrained_deallocation_assets", 0.0)
+        ),
+        "available_liquidity_assets": float(
+            resolved_info.get("available_liquidity_assets", 0.0)
+        ),
         "gas_cost": float(resolved_info.get("gas_cost", 0.0)),
         "turnover_penalty": float(resolved_info.get("turnover_penalty", 0.0)),
         "transaction_cost": float(resolved_info.get("transaction_cost", 0.0)),
@@ -228,6 +243,18 @@ def _trajectory_row(
     target_weights = resolved_info.get("target_weights_bips", {})
     if not isinstance(target_weights, Mapping):
         target_weights = {}
+    desired_deallocations = resolved_info.get("per_market_desired_deallocations", {})
+    if not isinstance(desired_deallocations, Mapping):
+        desired_deallocations = {}
+    executed_deallocations = resolved_info.get("per_market_executed_deallocations", {})
+    if not isinstance(executed_deallocations, Mapping):
+        executed_deallocations = {}
+    constrained_deallocations = resolved_info.get("per_market_constrained_deallocations", {})
+    if not isinstance(constrained_deallocations, Mapping):
+        constrained_deallocations = {}
+    available_liquidity = resolved_info.get("per_market_available_liquidity", {})
+    if not isinstance(available_liquidity, Mapping):
+        available_liquidity = {}
 
     for market_id in state.market_features:
         row[f"{market_id}_assets"] = float(state.per_market_current_assets[market_id])
@@ -238,6 +265,18 @@ def _trajectory_row(
         row[f"{market_id}_target_weight_bips"] = int(target_weights.get(market_id, 0))
         row[f"{market_id}_supply_apy_bips"] = state.market_features[market_id].supply_apy_bips
         row[f"{market_id}_utilization_bips"] = state.market_features[market_id].utilization_bips
+        row[f"{market_id}_desired_deallocation_assets"] = float(
+            desired_deallocations.get(market_id, 0.0)
+        )
+        row[f"{market_id}_executed_deallocation_assets"] = float(
+            executed_deallocations.get(market_id, 0.0)
+        )
+        row[f"{market_id}_constrained_deallocation_assets"] = float(
+            constrained_deallocations.get(market_id, 0.0)
+        )
+        row[f"{market_id}_available_liquidity_assets"] = float(
+            available_liquidity.get(market_id, 0.0)
+        )
 
     row[f"{IDLE_KEY}_target_weight_bips"] = int(target_weights.get(IDLE_KEY, state.idle_weight_bips))
     return row
@@ -275,6 +314,8 @@ def run_backtest(
     material_reallocation_steps = 0
     target_change_steps = 0
     zero_turnover_rebalance_steps = 0
+    number_of_liquidity_constrained_steps = 0
+    total_constrained_deallocation_assets = 0.0
 
     while not simulator.is_done:
         state = simulator.state
@@ -295,6 +336,12 @@ def run_backtest(
         target_change_steps += 1 if target_changed else 0
         material_reallocation_steps += 1 if material_reallocation else 0
         zero_turnover_rebalance_steps += 1 if target_changed and not material_reallocation else 0
+        constrained_deallocation_assets = float(
+            info.get("constrained_deallocation_assets", 0.0)
+        )
+        if constrained_deallocation_assets > 0:
+            number_of_liquidity_constrained_steps += 1
+            total_constrained_deallocation_assets += constrained_deallocation_assets
 
         trajectory.append(
             _trajectory_row(
@@ -341,6 +388,8 @@ def run_backtest(
         "material_reallocation_steps": material_reallocation_steps,
         "target_change_steps": target_change_steps,
         "zero_turnover_rebalance_steps": zero_turnover_rebalance_steps,
+        "number_of_liquidity_constrained_steps": number_of_liquidity_constrained_steps,
+        "total_constrained_deallocation_assets": total_constrained_deallocation_assets,
         "total_gas_cost": total_gas_cost,
         "max_drawdown": _compute_max_drawdown(total_assets_path),
         "sharpe_like_ratio": sharpe_like_ratio,
@@ -356,7 +405,7 @@ def compare_policies(
     simulator_factory: Callable[[], MarketDrivenVaultSimulator],
     policies: Mapping[str, PolicyFn],
     *,
-    initial_total_assets: Decimal | int | float | str = "1000000",
+    initial_total_assets: Decimal | int | float | str = DEFAULT_INITIAL_TOTAL_ASSETS,
     initial_weights_bips: Mapping[str, int] | None = None,
 ) -> dict[str, BacktestArtifacts]:
     results: dict[str, BacktestArtifacts] = {}

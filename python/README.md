@@ -27,6 +27,8 @@ The canonical offline pipeline is market-driven and uses:
 - gas price as part of the learned policy state vector
 - optional volatility penalty in simulator reward, based on the rolling standard deviation of the portfolio instantaneous yield proxy over an episode-local window
 - simulator-side rebalance materiality filtering before gas, turnover execution, and reallocation counts are applied
+- liquidity-constrained deallocation execution, where available liquidity is `max(total_supply_assets - total_borrow_assets, 0)`
+- raw token base units for simulator accounting; the default initial balance is `1000000000000`, representing `1,000,000` USDC at 6 decimals
 
 Run these commands from the repo root:
 
@@ -167,6 +169,9 @@ Reallocation metrics use simulator-side execution semantics:
 - `material_reallocation_steps` is the explicit equivalent of `number_of_reallocations`.
 - `target_change_steps` counts exact target/current weight mismatches before materiality filtering.
 - `zero_turnover_rebalance_steps` counts target changes that were below the simulator materiality threshold and therefore did not execute or incur gas.
+- deallocations are capped by observed market liquidity at each timestep; if desired exit size exceeds `total_supply_assets - total_borrow_assets`, only the liquid portion executes.
+- `number_of_liquidity_constrained_steps` and `total_constrained_deallocation_assets` summarize partial-exit constraints in evaluation outputs.
+- trajectory CSVs include desired, executed, constrained, and available-liquidity deallocation fields for liquidity analysis.
 
 Earlier exact-mismatch counting overstated economic rebalancing for Python-native policies such as `equal_weight`; the exact mismatch count is now retained as `target_change_steps` for diagnostics.
 

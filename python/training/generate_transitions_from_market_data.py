@@ -34,7 +34,7 @@ from .transitions import (
     resolve_behavior_policy,
     resolve_initial_weights,
 )
-from .types import KNOWN_MARKET_IDS, RewardConfig
+from .types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS, RewardConfig
 
 
 
@@ -64,8 +64,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--initial-total-assets",
-        default="1000000",
-        help="Initial simulated vault asset balance.",
+        default=DEFAULT_INITIAL_TOTAL_ASSETS,
+        help="Initial simulated vault asset balance in raw asset base units.",
     )
     parser.add_argument(
         "--volatility-penalty-rate",

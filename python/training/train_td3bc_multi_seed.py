@@ -20,6 +20,7 @@ if PACKAGE_ROOT not in sys.path:
     sys.path.insert(0, PACKAGE_ROOT)
 
 from .train_td3bc_from_market_data import train_td3bc_from_market_data
+from .types import DEFAULT_INITIAL_TOTAL_ASSETS
 
 DEFAULT_SEEDS = (1, 2, 3, 4, 5)
 DEFAULT_OUTPUT_DIR = "python/data/processed/td3bc_multi_seed"
@@ -34,6 +35,8 @@ AGGREGATE_METRIC_NAMES = (
     "material_reallocation_steps",
     "target_change_steps",
     "zero_turnover_rebalance_steps",
+    "number_of_liquidity_constrained_steps",
+    "total_constrained_deallocation_assets",
     "max_drawdown",
     "sharpe_like_ratio",
     "best_validation_policy_loss",
@@ -151,7 +154,7 @@ def run_td3bc_multi_seed(
     policy_name: str = "yield_chasing",
     initial_setup: str = "equal_weight",
     custom_initial_weights_json: str = "",
-    initial_total_assets: str = "1000000",
+    initial_total_assets: str = DEFAULT_INITIAL_TOTAL_ASSETS,
     epochs: int = 100,
     volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
@@ -221,6 +224,12 @@ def run_td3bc_multi_seed(
             "material_reallocation_steps": td3_metrics["material_reallocation_steps"],
             "target_change_steps": td3_metrics["target_change_steps"],
             "zero_turnover_rebalance_steps": td3_metrics["zero_turnover_rebalance_steps"],
+            "number_of_liquidity_constrained_steps": td3_metrics[
+                "number_of_liquidity_constrained_steps"
+            ],
+            "total_constrained_deallocation_assets": td3_metrics[
+                "total_constrained_deallocation_assets"
+            ],
             "max_drawdown": td3_metrics["max_drawdown"],
             "sharpe_like_ratio": td3_metrics["sharpe_like_ratio"],
             "best_validation_policy_loss": training_metrics["best_validation_policy_loss"],
@@ -326,7 +335,11 @@ def parse_args() -> argparse.Namespace:
         default="",
         help="JSON object of market->weight_bips used when --initial-setup custom.",
     )
-    parser.add_argument("--initial-total-assets", default="1000000")
+    parser.add_argument(
+        "--initial-total-assets",
+        default=DEFAULT_INITIAL_TOTAL_ASSETS,
+        help="Initial simulated vault asset balance in raw asset base units.",
+    )
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--eval-every", type=int, default=1)

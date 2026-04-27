@@ -29,7 +29,7 @@ from .backtest import (
 from .external_policies import build_external_baseline_policies
 from .policies import TD3BCPolicyAdapter, build_baseline_policies, load_td3bc_policy
 from .policy_runtime import normalize_market_id
-from .types import KNOWN_MARKET_IDS, RewardConfig
+from .types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS, RewardConfig
 
 LOGGER = logging.getLogger(__name__)
 
@@ -46,10 +46,17 @@ def _resolve_trajectory_output_dir(trajectory_output_path: str | Path) -> Path:
 def build_evaluation_policies(
     *,
     checkpoint_path: str | Path,
+    initial_total_assets: str = DEFAULT_INITIAL_TOTAL_ASSETS,
     include_ts_external_policies: bool = True,
 ):
     LOGGER.info("Loading RL checkpoint from %s", checkpoint_path)
     rl_policy = load_td3bc_policy(checkpoint_path)
+    if rl_policy.initial_total_assets != str(initial_total_assets):
+        raise ValueError(
+            "TD3-BC checkpoint initial_total_assets does not match evaluation initial_total_assets. "
+            f"Checkpoint has {rl_policy.initial_total_assets!r}, expected {initial_total_assets!r}. "
+            "Regenerate transitions and retrain the checkpoint with the current raw-unit pipeline."
+        )
     python_baselines = build_baseline_policies()
     policies = {
         "td3_bc": rl_policy,
@@ -109,7 +116,7 @@ def evaluate_policies(
     summary_output_path: str | Path,
     summary_csv_output_path: str | Path = "python/data/processed/evaluation_summary.csv",
     trajectory_output_path: str | Path | None = None,
-    initial_total_assets: str = "1000000",
+    initial_total_assets: str = DEFAULT_INITIAL_TOTAL_ASSETS,
     volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
     rebalance_materiality_bips: int = 10,
@@ -123,6 +130,7 @@ def evaluate_policies(
     )
     policies = build_evaluation_policies(
         checkpoint_path=checkpoint_path,
+        initial_total_assets=initial_total_assets,
         include_ts_external_policies=include_ts_external_policies,
     )
     reward_config = RewardConfig(
@@ -221,8 +229,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--initial-total-assets",
-        default="1000000",
-        help="Initial simulated vault asset balance for held-out evaluation.",
+        default=DEFAULT_INITIAL_TOTAL_ASSETS,
+        help="Initial simulated vault asset balance in raw asset base units.",
     )
     parser.add_argument(
         "--volatility-penalty-rate",

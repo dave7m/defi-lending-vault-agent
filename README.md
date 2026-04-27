@@ -202,7 +202,12 @@ python -m python.training.plot_evaluation_results
 Offline evaluation uses simulator-side rebalance materiality filtering
 (`--rebalance-materiality-bips`, default `10`). `number_of_reallocations` now
 means materially executed reallocations; exact target/current mismatches remain
-available as `target_change_steps` diagnostics.
+available as `target_change_steps` diagnostics. Deallocations are also
+liquidity-constrained in the canonical simulator: executable withdrawal is capped
+by `max(total_supply_assets - total_borrow_assets, 0)` at each timestep, with
+partial-exit diagnostics exported in summaries and trajectories. Canonical
+training/evaluation uses raw token base units; the default initial balance is
+`1000000000000`, representing `1,000,000` USDC at 6 decimals.
 
 ---
 

@@ -9,13 +9,25 @@ from typing import Any, Callable, Mapping, Sequence
 
 try:
     from .simulator import MarketDrivenVaultSimulator
-    from .types import BIPS_DENOMINATOR, IDLE_KEY, KNOWN_MARKET_IDS, SimulatorState
+    from .types import (
+        BIPS_DENOMINATOR,
+        DEFAULT_INITIAL_TOTAL_ASSETS,
+        IDLE_KEY,
+        KNOWN_MARKET_IDS,
+        SimulatorState,
+    )
 except ImportError:
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from simulator import MarketDrivenVaultSimulator
-    from types import BIPS_DENOMINATOR, IDLE_KEY, KNOWN_MARKET_IDS, SimulatorState
+    from types import (
+        BIPS_DENOMINATOR,
+        DEFAULT_INITIAL_TOTAL_ASSETS,
+        IDLE_KEY,
+        KNOWN_MARKET_IDS,
+        SimulatorState,
+    )
 
 BehaviorPolicyFn = Callable[[SimulatorState], dict[str, int]]
 STATE_SCHEMA_VERSION = 2
@@ -290,7 +302,7 @@ def build_transitions(
     policy_fn: BehaviorPolicyFn,
     *,
     market_ids: Sequence[str] | None = None,
-    initial_total_assets: Decimal | int | float | str = "1000000",
+    initial_total_assets: Decimal | int | float | str = DEFAULT_INITIAL_TOTAL_ASSETS,
     initial_weights_bips: Mapping[str, int] | None = None,
     gas_model: Any | None = None,
     reward_config: Any | None = None,
@@ -330,6 +342,10 @@ def summarize_transitions(
     rewards = [float(transition["reward"]) for transition in transitions]
     gas_costs = [float(transition["info"]["gas_cost"]) for transition in transitions]
     turnovers = [float(transition["info"]["turnover_bips"]) for transition in transitions]
+    constrained_deallocations = [
+        float(transition["info"].get("constrained_deallocation_assets", 0.0))
+        for transition in transitions
+    ]
     actions = [transition["action"] for transition in transitions]
 
     action_distribution = {}
@@ -353,6 +369,11 @@ def summarize_transitions(
         "action_distribution": action_distribution,
         "mean_turnover_bips": mean(turnovers),
         "mean_gas_cost": mean(gas_costs),
+        "number_of_liquidity_constrained_steps": sum(
+            1 for value in constrained_deallocations if value > 0
+        ),
+        "total_constrained_deallocation_assets": sum(constrained_deallocations),
+        "mean_constrained_deallocation_assets": mean(constrained_deallocations),
         "time_span": {
             "start_timestamp": int(transitions[0]["timestamp"]),
             "end_timestamp": int(transitions[-1]["next_timestamp"]),

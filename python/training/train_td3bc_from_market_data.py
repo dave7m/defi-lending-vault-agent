@@ -35,7 +35,7 @@ from .transitions import (
     resolve_behavior_policy,
     resolve_initial_weights,
 )
-from .types import KNOWN_MARKET_IDS, RewardConfig
+from .types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS, RewardConfig
 
 
 def train_td3bc_from_market_data(
@@ -45,7 +45,7 @@ def train_td3bc_from_market_data(
     policy_name: str = "yield_chasing",
     initial_setup: str = "equal_weight",
     custom_initial_weights_json: str = "",
-    initial_total_assets: str = "1000000",
+    initial_total_assets: str = DEFAULT_INITIAL_TOTAL_ASSETS,
     epochs: int = 100,
     volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
@@ -157,6 +157,7 @@ def train_td3bc_from_market_data(
             "std": dataset_splits.train.state_stats.std,
         },
         "seed": seed,
+        "initial_total_assets": initial_total_assets,
         "volatility_penalty_rate": volatility_penalty_rate,
         "volatility_window_steps": volatility_window_steps,
         "rebalance_materiality_bips": rebalance_materiality_bips,
@@ -239,6 +240,7 @@ def load_or_generate_transition_payload(
                 expected_volatility_penalty_rate=volatility_penalty_rate,
                 expected_volatility_window_steps=volatility_window_steps,
                 expected_rebalance_materiality_bips=rebalance_materiality_bips,
+                expected_initial_total_assets=initial_total_assets,
                 transitions_path=transitions_path,
             )
             return payload
@@ -314,6 +316,7 @@ def validate_transition_payload_compatibility(
     expected_volatility_penalty_rate: str,
     expected_volatility_window_steps: int,
     expected_rebalance_materiality_bips: int,
+    expected_initial_total_assets: str,
     transitions_path: str | Path,
 ) -> None:
     actual_state_feature_names = [str(name) for name in payload.get("state_feature_names", [])]
@@ -357,6 +360,13 @@ def validate_transition_payload_compatibility(
             f"Transition dataset {transitions_path} was generated with rebalance_materiality_bips="
             f"{actual_rebalance_materiality_bips}, expected {expected_rebalance_materiality_bips}. "
             "Regenerate transitions with the current training pipeline."
+        )
+    actual_initial_total_assets = str(payload.get("initial_total_assets", ""))
+    if actual_initial_total_assets != str(expected_initial_total_assets):
+        raise ValueError(
+            f"Transition dataset {transitions_path} was generated with initial_total_assets="
+            f"{actual_initial_total_assets}, expected {expected_initial_total_assets}. "
+            "Regenerate transitions with the current raw-unit training pipeline."
         )
 
 
@@ -448,8 +458,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--initial-total-assets",
-        default="1000000",
-        help="Initial simulated vault asset balance.",
+        default=DEFAULT_INITIAL_TOTAL_ASSETS,
+        help="Initial simulated vault asset balance in raw asset base units.",
     )
     parser.add_argument("--epochs", type=int, default=100, help="Number of TD3-BC training epochs.")
     parser.add_argument(

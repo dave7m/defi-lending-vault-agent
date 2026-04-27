@@ -226,6 +226,7 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                     "state_schema_version": STATE_SCHEMA_VERSION - 1,
                     "state_feature_names": old_state_feature_names,
                     "action_feature_names": action_feature_names,
+                    "initial_total_assets": "1000",
                     "train_state_stats": {
                         "mean": [0.0] * len(old_state_feature_names),
                         "std": [1.0] * len(old_state_feature_names),
@@ -264,6 +265,7 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                     "state_schema_version": STATE_SCHEMA_VERSION,
                     "state_feature_names": state_feature_names,
                     "action_feature_names": action_feature_names,
+                    "initial_total_assets": "1000",
                     "train_state_stats": {
                         "mean": [0.0] * len(state_feature_names),
                         "std": [1.0] * len(state_feature_names),
@@ -276,6 +278,7 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
             self.assertIn(STATE_GAS_FEATURE_NAME, policy.state_feature_names)
             self.assertEqual(policy.state_feature_names, get_state_feature_names(list(KNOWN_MARKET_IDS)))
             self.assertEqual(policy.action_feature_names, get_action_feature_names(list(KNOWN_MARKET_IDS)))
+            self.assertEqual(policy.initial_total_assets, "1000")
 
 
 if __name__ == "__main__":

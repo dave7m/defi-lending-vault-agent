@@ -22,6 +22,7 @@ from .types import (
     RewardConfig,
     SimulatorState,
     TargetWeightsAction,
+    DEFAULT_INITIAL_TOTAL_ASSETS,
 )
 
 TOLERANCE = Decimal("1e-12")
@@ -106,7 +107,7 @@ class MarketDrivenVaultSimulator:
     """
     The Simulator is a state transition engine, that does this loop:
     1. Load a timeline of market data
-    2. Start with some total assets (e.g. USDC)
+    2. Start with total assets in raw token base units (e.g. USDC with 6 decimals)
     3. Split those assets across markets according to target weights
     4. On each step:
         - compare current allocation to desired allocation
@@ -120,7 +121,7 @@ class MarketDrivenVaultSimulator:
         self,
         timeline: Sequence[MarketTimestep],
         market_ids: Sequence[str] | None = None,
-        initial_total_assets: Decimal | int | float | str = "1000000",
+        initial_total_assets: Decimal | int | float | str = DEFAULT_INITIAL_TOTAL_ASSETS,
         gas_model: GasModelConfig | None = None,
         reward_config: RewardConfig | None = None,
     ) -> None:
@@ -150,7 +151,7 @@ class MarketDrivenVaultSimulator:
         cls,
         path: str | Path,
         market_ids: Sequence[str] | None = None,
-        initial_total_assets: Decimal | int | float | str = "1000000",
+        initial_total_assets: Decimal | int | float | str = DEFAULT_INITIAL_TOTAL_ASSETS,
         gas_model: GasModelConfig | None = None,
         reward_config: RewardConfig | None = None,
     ) -> "MarketDrivenVaultSimulator":
@@ -280,13 +281,28 @@ class MarketDrivenVaultSimulator:
             if state.total_assets > DECIMAL_ZERO
             else DECIMAL_ZERO
         )
-        material_reallocation = (
+        intended_material_reallocation = (
             target_changed
             and candidate_turnover_bips >= self.reward_config.rebalance_materiality_bips
         )
-        noop = not material_reallocation
+        desired_deallocation_by_market = {
+            market_id: max(-candidate_delta_by_sleeve[market_id], DECIMAL_ZERO)
+            for market_id in self.market_ids
+        }
+        desired_allocation_by_market = {
+            market_id: max(candidate_delta_by_sleeve[market_id], DECIMAL_ZERO)
+            for market_id in self.market_ids
+        }
+        available_liquidity_by_market = {
+            market_id: max(
+                current_row.markets[market_id].total_supply_assets
+                - current_row.markets[market_id].total_borrow_assets,
+                DECIMAL_ZERO,
+            )
+            for market_id in self.market_ids
+        }
 
-        if not material_reallocation:
+        if not intended_material_reallocation:
             turnover_assets = DECIMAL_ZERO
             turnover_bips = 0
             gas_cost = DECIMAL_ZERO
@@ -297,32 +313,90 @@ class MarketDrivenVaultSimulator:
                 market_id: DECIMAL_ZERO for market_id in self.market_ids
             }
             executed_delta_by_sleeve[IDLE_KEY] = DECIMAL_ZERO
+            executed_deallocation_by_market = {
+                market_id: DECIMAL_ZERO for market_id in self.market_ids
+            }
+            constrained_deallocation_by_market = {
+                market_id: DECIMAL_ZERO for market_id in self.market_ids
+            }
             rebalanced_assets = dict(state.per_market_current_assets)
             rebalanced_idle_assets = state.idle_assets
             executed_weights = current_weights
         else:
-            executed_delta_by_sleeve = dict(candidate_delta_by_sleeve)
-            turnover_assets = candidate_turnover_assets
-            turnover_bips = candidate_turnover_bips
-
-            gas_cost = self._estimate_gas_cost(current_row.timestamp)
-            turnover_penalty = turnover_assets * self.reward_config.turnover_penalty_rate
-            transaction_cost = gas_cost + turnover_penalty
-            clipped_transaction_cost = transaction_cost > state.total_assets
-            if clipped_transaction_cost:
-                transaction_cost = state.total_assets
-
-            post_cost_total_assets = state.total_assets - transaction_cost
-            rebalanced_assets = {
-                market_id: post_cost_total_assets
-                * Decimal(target_weights[market_id])
-                / Decimal(BIPS_DENOMINATOR)
+            executed_deallocation_by_market = {
+                market_id: min(
+                    desired_deallocation_by_market[market_id],
+                    state.per_market_current_assets[market_id],
+                    available_liquidity_by_market[market_id],
+                )
                 for market_id in self.market_ids
             }
-            rebalanced_idle_assets = post_cost_total_assets - sum(
-                rebalanced_assets.values(), start=DECIMAL_ZERO
+            constrained_deallocation_by_market = {
+                market_id: desired_deallocation_by_market[market_id]
+                - executed_deallocation_by_market[market_id]
+                for market_id in self.market_ids
+            }
+            executable_idle_assets = state.idle_assets + sum(
+                executed_deallocation_by_market.values(), start=DECIMAL_ZERO
             )
-            executed_weights = target_weights
+            executed_allocation_by_market = self._scale_allocations_to_available_idle(
+                desired_allocation_by_market,
+                executable_idle_assets,
+            )
+            executed_delta_by_sleeve = {
+                market_id: (
+                    executed_allocation_by_market[market_id]
+                    - executed_deallocation_by_market[market_id]
+                )
+                for market_id in self.market_ids
+            }
+            executed_delta_by_sleeve[IDLE_KEY] = (
+                sum(executed_deallocation_by_market.values(), start=DECIMAL_ZERO)
+                - sum(executed_allocation_by_market.values(), start=DECIMAL_ZERO)
+            )
+            turnover_assets = (
+                sum(abs(delta) for delta in executed_delta_by_sleeve.values()) / Decimal("2")
+            )
+            turnover_bips = self._bips_from_ratio(
+                turnover_assets / state.total_assets
+                if state.total_assets > DECIMAL_ZERO
+                else DECIMAL_ZERO
+            )
+
+            rebalanced_assets = {
+                market_id: (
+                    state.per_market_current_assets[market_id]
+                    + executed_delta_by_sleeve[market_id]
+                )
+                for market_id in self.market_ids
+            }
+            rebalanced_idle_assets = state.idle_assets + executed_delta_by_sleeve[IDLE_KEY]
+            if turnover_assets > DECIMAL_ZERO:
+                gas_cost = self._estimate_gas_cost(current_row.timestamp)
+                turnover_penalty = turnover_assets * self.reward_config.turnover_penalty_rate
+                transaction_cost = gas_cost + turnover_penalty
+                clipped_transaction_cost = transaction_cost > state.total_assets
+                if clipped_transaction_cost:
+                    transaction_cost = state.total_assets
+                rebalanced_assets, rebalanced_idle_assets = self._deduct_transaction_cost(
+                    per_market_assets=rebalanced_assets,
+                    idle_assets=rebalanced_idle_assets,
+                    transaction_cost=transaction_cost,
+                )
+            else:
+                gas_cost = DECIMAL_ZERO
+                turnover_penalty = DECIMAL_ZERO
+                transaction_cost = DECIMAL_ZERO
+                clipped_transaction_cost = False
+            executed_weights = compute_weights_from_assets(
+                total_assets=state.total_assets - transaction_cost,
+                idle_assets=rebalanced_idle_assets,
+                per_market_assets=rebalanced_assets,
+                market_ids=self.market_ids,
+            )
+
+        material_reallocation = intended_material_reallocation and turnover_assets > DECIMAL_ZERO
+        noop = not material_reallocation
 
         market_returns: dict[str, Decimal] = {}
         next_market_assets: dict[str, Decimal] = {}
@@ -379,11 +453,28 @@ class MarketDrivenVaultSimulator:
             "current_weights_bips": dict(current_weights),
             "target_changed": target_changed,
             "material_reallocation": material_reallocation,
+            "intended_material_reallocation": intended_material_reallocation,
             "rebalance_materiality_bips": self.reward_config.rebalance_materiality_bips,
             "candidate_turnover_assets": float(candidate_turnover_assets),
             "candidate_turnover_bips": candidate_turnover_bips,
             "turnover_assets": float(turnover_assets),
             "turnover_bips": turnover_bips,
+            "desired_deallocation_assets": float(
+                sum(desired_deallocation_by_market.values(), start=DECIMAL_ZERO)
+            ),
+            "executed_deallocation_assets": float(
+                sum(executed_deallocation_by_market.values(), start=DECIMAL_ZERO)
+            ),
+            "constrained_deallocation_assets": float(
+                sum(constrained_deallocation_by_market.values(), start=DECIMAL_ZERO)
+            ),
+            "available_liquidity_assets": float(
+                sum(
+                    available_liquidity_by_market[market_id]
+                    for market_id in self.market_ids
+                    if desired_deallocation_by_market[market_id] > DECIMAL_ZERO
+                )
+            ),
             "gas_cost": float(gas_cost),
             "turnover_penalty": float(turnover_penalty),
             "portfolio_instantaneous_yield_proxy": float(instantaneous_yield_proxy),
@@ -402,6 +493,22 @@ class MarketDrivenVaultSimulator:
             },
             "per_market_outflows": {
                 market_id: float(max(-executed_delta_by_sleeve[market_id], DECIMAL_ZERO))
+                for market_id in self.market_ids
+            },
+            "per_market_desired_deallocations": {
+                market_id: float(desired_deallocation_by_market[market_id])
+                for market_id in self.market_ids
+            },
+            "per_market_executed_deallocations": {
+                market_id: float(executed_deallocation_by_market[market_id])
+                for market_id in self.market_ids
+            },
+            "per_market_constrained_deallocations": {
+                market_id: float(constrained_deallocation_by_market[market_id])
+                for market_id in self.market_ids
+            },
+            "per_market_available_liquidity": {
+                market_id: float(available_liquidity_by_market[market_id])
                 for market_id in self.market_ids
             },
             "per_market_earned_yield": {
@@ -508,6 +615,96 @@ class MarketDrivenVaultSimulator:
             * to_decimal(gas_price)
             / to_decimal(self.gas_model.wei_per_asset)
         )
+
+    def _scale_allocations_to_available_idle(
+        self,
+        desired_allocation_by_market: Mapping[str, Decimal],
+        available_idle_assets: Decimal,
+    ) -> dict[str, Decimal]:
+        total_desired_allocation = sum(
+            desired_allocation_by_market.values(), start=DECIMAL_ZERO
+        )
+        if total_desired_allocation <= DECIMAL_ZERO or available_idle_assets <= DECIMAL_ZERO:
+            return {market_id: DECIMAL_ZERO for market_id in self.market_ids}
+        if total_desired_allocation <= available_idle_assets:
+            return {
+                market_id: to_decimal(desired_allocation_by_market[market_id])
+                for market_id in self.market_ids
+            }
+
+        scaled_allocations: dict[str, Decimal] = {}
+        remaining_idle_assets = available_idle_assets
+        recipient_market_ids = [
+            market_id
+            for market_id in self.market_ids
+            if desired_allocation_by_market[market_id] > DECIMAL_ZERO
+        ]
+        for index, market_id in enumerate(recipient_market_ids):
+            if index == len(recipient_market_ids) - 1:
+                allocation = remaining_idle_assets
+            else:
+                allocation = (
+                    available_idle_assets
+                    * desired_allocation_by_market[market_id]
+                    / total_desired_allocation
+                )
+                remaining_idle_assets -= allocation
+            scaled_allocations[market_id] = allocation
+
+        return {
+            market_id: scaled_allocations.get(market_id, DECIMAL_ZERO)
+            for market_id in self.market_ids
+        }
+
+    def _deduct_transaction_cost(
+        self,
+        *,
+        per_market_assets: Mapping[str, Decimal],
+        idle_assets: Decimal,
+        transaction_cost: Decimal,
+    ) -> tuple[dict[str, Decimal], Decimal]:
+        resolved_market_assets = {
+            market_id: to_decimal(per_market_assets[market_id])
+            for market_id in self.market_ids
+        }
+        remaining_cost = max(transaction_cost, DECIMAL_ZERO)
+        if remaining_cost <= DECIMAL_ZERO:
+            return resolved_market_assets, idle_assets
+
+        idle_deduction = min(idle_assets, remaining_cost)
+        resolved_idle_assets = idle_assets - idle_deduction
+        remaining_cost -= idle_deduction
+        if remaining_cost <= DECIMAL_ZERO:
+            return resolved_market_assets, resolved_idle_assets
+
+        total_market_assets = sum(resolved_market_assets.values(), start=DECIMAL_ZERO)
+        if total_market_assets <= DECIMAL_ZERO:
+            return resolved_market_assets, resolved_idle_assets
+
+        deducted_assets: dict[str, Decimal] = {}
+        remaining_market_cost = remaining_cost
+        funded_market_ids = [
+            market_id
+            for market_id in self.market_ids
+            if resolved_market_assets[market_id] > DECIMAL_ZERO
+        ]
+        for index, market_id in enumerate(funded_market_ids):
+            if index == len(funded_market_ids) - 1:
+                deduction = min(resolved_market_assets[market_id], remaining_market_cost)
+            else:
+                deduction = (
+                    remaining_cost
+                    * resolved_market_assets[market_id]
+                    / total_market_assets
+                )
+                deduction = min(deduction, resolved_market_assets[market_id])
+                remaining_market_cost -= deduction
+            deducted_assets[market_id] = deduction
+
+        for market_id, deduction in deducted_assets.items():
+            resolved_market_assets[market_id] -= deduction
+
+        return resolved_market_assets, resolved_idle_assets
 
     def _bips_from_ratio(self, ratio: Decimal) -> int:
         return int(
