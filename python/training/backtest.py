@@ -46,6 +46,9 @@ EVALUATION_SUMMARY_FIELDNAMES = [
     "total_turnover_assets",
     "total_turnover_bips",
     "number_of_reallocations",
+    "material_reallocation_steps",
+    "target_change_steps",
+    "zero_turnover_rebalance_steps",
     "total_gas_cost",
     "max_drawdown",
     "sharpe_like_ratio",
@@ -181,12 +184,18 @@ def run_backtest(
             "gas_cost": 0.0,
             "transaction_cost": 0.0,
             "reallocated": False,
+            "target_changed": False,
+            "material_reallocation": False,
+            "candidate_turnover_assets": 0.0,
+            "candidate_turnover_bips": 0,
         }
     ]
     total_turnover_assets = 0.0
     total_turnover_bips = 0
     total_gas_cost = 0.0
-    num_reallocations = 0
+    material_reallocation_steps = 0
+    target_change_steps = 0
+    zero_turnover_rebalance_steps = 0
 
     while not simulator.is_done:
         state = simulator.state
@@ -196,7 +205,11 @@ def run_backtest(
         total_turnover_assets += float(info["turnover_assets"])
         total_turnover_bips += int(info["turnover_bips"])
         total_gas_cost += float(info["gas_cost"])
-        num_reallocations += 0 if info["noop"] else 1
+        target_changed = bool(info.get("target_changed", not info["noop"]))
+        material_reallocation = bool(info.get("material_reallocation", not info["noop"]))
+        target_change_steps += 1 if target_changed else 0
+        material_reallocation_steps += 1 if material_reallocation else 0
+        zero_turnover_rebalance_steps += 1 if target_changed and not material_reallocation else 0
 
         trajectory.append(
             {
@@ -208,7 +221,11 @@ def run_backtest(
                 "turnover_bips": int(info["turnover_bips"]),
                 "gas_cost": float(info["gas_cost"]),
                 "transaction_cost": float(info["transaction_cost"]),
-                "reallocated": not info["noop"],
+                "reallocated": material_reallocation,
+                "target_changed": target_changed,
+                "material_reallocation": material_reallocation,
+                "candidate_turnover_assets": float(info.get("candidate_turnover_assets", info["turnover_assets"])),
+                "candidate_turnover_bips": int(info.get("candidate_turnover_bips", info["turnover_bips"])),
             }
         )
 
@@ -242,7 +259,10 @@ def run_backtest(
         "mean_hourly_reward": mean(rewards) if rewards else 0.0,
         "total_turnover_assets": total_turnover_assets,
         "total_turnover_bips": total_turnover_bips,
-        "number_of_reallocations": num_reallocations,
+        "number_of_reallocations": material_reallocation_steps,
+        "material_reallocation_steps": material_reallocation_steps,
+        "target_change_steps": target_change_steps,
+        "zero_turnover_rebalance_steps": zero_turnover_rebalance_steps,
         "total_gas_cost": total_gas_cost,
         "max_drawdown": _compute_max_drawdown(total_assets_path),
         "sharpe_like_ratio": sharpe_like_ratio,

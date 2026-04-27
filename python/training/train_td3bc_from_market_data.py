@@ -49,6 +49,7 @@ def train_td3bc_from_market_data(
     epochs: int = 100,
     volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
+    rebalance_materiality_bips: int = 10,
     batch_size: int = 64,
     eval_every: int = 1,
     save_best_only: bool = False,
@@ -58,6 +59,7 @@ def train_td3bc_from_market_data(
     summary_csv_output_path: str | Path = "python/data/processed/evaluation_summary.csv",
     trajectory_output_path: str | Path = "python/data/processed/test_trajectory.csv",
     include_ts_external_policies: bool = True,
+    regenerate_incompatible_transitions: bool = False,
 ) -> dict[str, Any]:
     ensure_processed_dir()
     set_deterministic_seed(seed)
@@ -70,7 +72,9 @@ def train_td3bc_from_market_data(
         initial_total_assets=initial_total_assets,
         volatility_penalty_rate=volatility_penalty_rate,
         volatility_window_steps=volatility_window_steps,
+        rebalance_materiality_bips=rebalance_materiality_bips,
         custom_initial_weights_json=custom_initial_weights_json,
+        regenerate_incompatible_transitions=regenerate_incompatible_transitions,
     )
     dataset_splits = build_transition_dataset_splits(transition_payload)
 
@@ -155,6 +159,7 @@ def train_td3bc_from_market_data(
         "seed": seed,
         "volatility_penalty_rate": volatility_penalty_rate,
         "volatility_window_steps": volatility_window_steps,
+        "rebalance_materiality_bips": rebalance_materiality_bips,
         "batch_size": batch_size,
         "eval_every": eval_every,
         "save_best_only": save_best_only,
@@ -176,6 +181,7 @@ def train_td3bc_from_market_data(
         initial_total_assets=initial_total_assets,
         volatility_penalty_rate=volatility_penalty_rate,
         volatility_window_steps=volatility_window_steps,
+        rebalance_materiality_bips=rebalance_materiality_bips,
         include_ts_external_policies=include_ts_external_policies,
     )
     print(f"Saved evaluation summary to {summary_output_path}")
@@ -216,22 +222,32 @@ def load_or_generate_transition_payload(
     initial_total_assets: str,
     volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
+    rebalance_materiality_bips: int = 10,
     custom_initial_weights_json: str = "",
+    regenerate_incompatible_transitions: bool = False,
 ) -> dict[str, Any]:
     transitions_path = Path(transitions_path)
     expected_state_feature_names = get_state_feature_names(list(KNOWN_MARKET_IDS))
     expected_action_feature_names = get_action_feature_names(list(KNOWN_MARKET_IDS))
     if transitions_path.exists():
         payload = load_transition_records(transitions_path)
-        validate_transition_payload_compatibility(
-            payload,
-            expected_state_feature_names=expected_state_feature_names,
-            expected_action_feature_names=expected_action_feature_names,
-            expected_volatility_penalty_rate=volatility_penalty_rate,
-            expected_volatility_window_steps=volatility_window_steps,
-            transitions_path=transitions_path,
-        )
-        return payload
+        try:
+            validate_transition_payload_compatibility(
+                payload,
+                expected_state_feature_names=expected_state_feature_names,
+                expected_action_feature_names=expected_action_feature_names,
+                expected_volatility_penalty_rate=volatility_penalty_rate,
+                expected_volatility_window_steps=volatility_window_steps,
+                expected_rebalance_materiality_bips=rebalance_materiality_bips,
+                transitions_path=transitions_path,
+            )
+            return payload
+        except ValueError as exc:
+            if not regenerate_incompatible_transitions:
+                raise
+            print(
+                f"Regenerating incompatible transition dataset at {transitions_path}: {exc}"
+            )
 
     dataset = load_market_dataset_from_json(dataset_path)
     custom_initial_weights = json.loads(custom_initial_weights_json) if custom_initial_weights_json else None
@@ -247,6 +263,7 @@ def load_or_generate_transition_payload(
         reward_config=RewardConfig(
             volatility_penalty_rate=Decimal(volatility_penalty_rate),
             volatility_window_steps=volatility_window_steps,
+            rebalance_materiality_bips=rebalance_materiality_bips,
         ),
     )
     rollout = generate_transition_rollout(
@@ -270,6 +287,7 @@ def load_or_generate_transition_payload(
         "reward_config": {
             "volatility_penalty_rate": volatility_penalty_rate,
             "volatility_window_steps": volatility_window_steps,
+            "rebalance_materiality_bips": rebalance_materiality_bips,
         },
         "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,
@@ -295,6 +313,7 @@ def validate_transition_payload_compatibility(
     expected_action_feature_names: list[str],
     expected_volatility_penalty_rate: str,
     expected_volatility_window_steps: int,
+    expected_rebalance_materiality_bips: int,
     transitions_path: str | Path,
 ) -> None:
     actual_state_feature_names = [str(name) for name in payload.get("state_feature_names", [])]
@@ -330,6 +349,13 @@ def validate_transition_payload_compatibility(
         raise ValueError(
             f"Transition dataset {transitions_path} was generated with volatility_window_steps="
             f"{actual_volatility_window_steps}, expected {expected_volatility_window_steps}. "
+            "Regenerate transitions with the current training pipeline."
+        )
+    actual_rebalance_materiality_bips = int(actual_reward_config.get("rebalance_materiality_bips", -1))
+    if actual_rebalance_materiality_bips != int(expected_rebalance_materiality_bips):
+        raise ValueError(
+            f"Transition dataset {transitions_path} was generated with rebalance_materiality_bips="
+            f"{actual_rebalance_materiality_bips}, expected {expected_rebalance_materiality_bips}. "
             "Regenerate transitions with the current training pipeline."
         )
 
@@ -438,6 +464,15 @@ def parse_args() -> argparse.Namespace:
         help="Episode-local rolling window length used to compute volatility sigma_t.",
     )
     parser.add_argument(
+        "--rebalance-materiality-bips",
+        type=int,
+        default=10,
+        help=(
+            "Minimum candidate turnover in bips required to execute a rebalance, "
+            "charge gas, and count a material reallocation."
+        ),
+    )
+    parser.add_argument(
         "--batch-size",
         type=int,
         default=64,
@@ -502,6 +537,7 @@ def main() -> None:
         epochs=args.epochs,
         volatility_penalty_rate=args.volatility_penalty_rate,
         volatility_window_steps=args.volatility_window_steps,
+        rebalance_materiality_bips=args.rebalance_materiality_bips,
         batch_size=args.batch_size,
         eval_every=args.eval_every,
         save_best_only=args.save_best_only,

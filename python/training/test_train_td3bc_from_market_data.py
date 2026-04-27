@@ -169,6 +169,40 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                     volatility_window_steps=8,
                 )
 
+    def test_load_or_generate_transition_payload_can_regenerate_incompatible_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            transitions_path = Path(tmpdir) / "transitions.json"
+            payload = load_or_generate_transition_payload(
+                dataset_path=self.dataset_path,
+                transitions_path=transitions_path,
+                policy_name="yield_chasing",
+                initial_setup="equal_weight",
+                initial_total_assets="1000",
+                volatility_penalty_rate="0",
+                volatility_window_steps=4,
+                rebalance_materiality_bips=10,
+            )
+            stale_payload = dict(payload)
+            stale_payload["reward_config"] = {
+                "volatility_penalty_rate": "0",
+                "volatility_window_steps": 4,
+            }
+            save_transition_records(transitions_path, stale_payload)
+
+            regenerated = load_or_generate_transition_payload(
+                dataset_path=self.dataset_path,
+                transitions_path=transitions_path,
+                policy_name="yield_chasing",
+                initial_setup="equal_weight",
+                initial_total_assets="1000",
+                volatility_penalty_rate="0",
+                volatility_window_steps=4,
+                rebalance_materiality_bips=10,
+                regenerate_incompatible_transitions=True,
+            )
+
+        self.assertEqual(regenerated["reward_config"]["rebalance_materiality_bips"], 10)
+
     def test_checkpoint_metadata_requires_gas_aware_state_layout(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             checkpoint_path = Path(tmpdir) / "old_checkpoint.pt"

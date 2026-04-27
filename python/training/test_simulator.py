@@ -58,6 +58,7 @@ def _make_simulator(
     turnover_penalty_rate: str = "0",
     volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
+    rebalance_materiality_bips: int = 10,
 ) -> MarketDrivenVaultSimulator:
     return MarketDrivenVaultSimulator(
         timeline=_make_timeline(),
@@ -72,6 +73,7 @@ def _make_simulator(
             turnover_penalty_rate=Decimal(turnover_penalty_rate),
             volatility_penalty_rate=Decimal(volatility_penalty_rate),
             volatility_window_steps=volatility_window_steps,
+            rebalance_materiality_bips=rebalance_materiality_bips,
         ),
     )
 
@@ -108,6 +110,8 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
 
         self.assertFalse(done)
         self.assertTrue(info["noop"])
+        self.assertFalse(info["target_changed"])
+        self.assertFalse(info["material_reallocation"])
         self.assertClose(info["turnover_assets"], 0.0)
         self.assertClose(info["gas_cost"], 0.0)
         self.assertClose(reward, 0.075)
@@ -127,6 +131,8 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         )
 
         self.assertFalse(done)
+        self.assertTrue(info["target_changed"])
+        self.assertTrue(info["material_reallocation"])
         self.assertClose(reward, 0.049995, rel_tol=1e-6)
         self.assertClose(info["turnover_assets"], 1000.0)
         self.assertClose(float(next_state.idle_assets), 0.0)
@@ -146,6 +152,31 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
             rel_tol=1e-6,
         )
         self.assertAccountingInvariants(next_state)
+
+    def test_below_materiality_target_change_is_execution_noop_without_gas(self) -> None:
+        simulator = _make_simulator(gas_price_wei="1000000000000")
+        simulator.reset()
+        equal_weight = {
+            KNOWN_MARKET_IDS[0]: 3_333,
+            KNOWN_MARKET_IDS[1]: 3_333,
+            KNOWN_MARKET_IDS[2]: 3_334,
+        }
+
+        _, _, _, first_info = simulator.step(equal_weight)
+        _, _, _, second_info = simulator.step(equal_weight)
+
+        self.assertTrue(first_info["material_reallocation"])
+        self.assertGreater(first_info["gas_cost"], 0.0)
+        self.assertTrue(second_info["target_changed"])
+        self.assertFalse(second_info["material_reallocation"])
+        self.assertTrue(second_info["noop"])
+        self.assertGreaterEqual(second_info["candidate_turnover_bips"], 0)
+        self.assertLess(second_info["candidate_turnover_bips"], 10)
+        self.assertEqual(second_info["turnover_bips"], 0)
+        self.assertClose(second_info["gas_cost"], 0.0)
+        self.assertClose(second_info["transaction_cost"], 0.0)
+        self.assertTrue(all(value == 0.0 for value in second_info["per_market_inflows"].values()))
+        self.assertTrue(all(value == 0.0 for value in second_info["per_market_outflows"].values()))
 
     def test_partial_idle_allocation_leaves_residual_idle_assets(self) -> None:
         simulator = _make_simulator()

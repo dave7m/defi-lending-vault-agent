@@ -189,6 +189,11 @@ The multi-seed workflow writes per-seed checkpoints/evaluation outputs and aggre
 JSON/CSV summaries under `python/data/processed/td3bc_multi_seed/`. See
 `python/README.md` for the artifact layout and options.
 
+Offline evaluation uses simulator-side rebalance materiality filtering
+(`--rebalance-materiality-bips`, default `10`). `number_of_reallocations` now
+means materially executed reallocations; exact target/current mismatches remain
+available as `target_change_steps` diagnostics.
+
 ---
 
 ## Repo layout (relevant parts)
@@ -260,6 +265,4 @@ The client enforces sanity checks (market IDs must exist in the vault, weights m
 ## Disclaimer
 
 This repository submits real transactions if pointed at mainnet RPC endpoints. It is research tooling and can lose funds via gas, misconfiguration, or strategy errors. Use dedicated wallets and small budgets for testing.
-
-
 

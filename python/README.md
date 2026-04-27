@@ -26,6 +26,7 @@ The canonical offline pipeline is market-driven and uses:
 - held-out evaluation on the same simulator core
 - gas price as part of the learned policy state vector
 - optional volatility penalty in simulator reward, based on the rolling standard deviation of the portfolio instantaneous yield proxy over an episode-local window
+- simulator-side rebalance materiality filtering before gas, turnover execution, and reallocation counts are applied
 
 Run these commands from the repo root:
 
@@ -44,7 +45,9 @@ python -m python.training.train_td3bc_multi_seed --seeds 1,2,3,4,5
 The multi-seed command reuses the same market-driven TD3-BC training and held-out
 evaluation pipeline as the single-seed command. It trains one checkpoint per seed,
 evaluates each checkpoint against the current policy set, then aggregates the
-TD3-BC metrics across seeds.
+TD3-BC metrics across seeds. When the default shared transition cache under the
+multi-seed output directory is stale or was generated with different simulator
+reward settings, the command regenerates that managed cache before training.
 
 Default multi-seed outputs are written under:
 
@@ -59,8 +62,9 @@ Default multi-seed outputs are written under:
 The aggregate JSON contains per-seed artifact paths, TD3-BC evaluation metrics,
 validation losses, training metadata, and mean/std/min/max statistics for final
 assets, cumulative return, annualized return, gas, turnover, reallocation count,
-drawdown, Sharpe-like ratio, and validation loss. The aggregate CSV mirrors the
-same report-facing fields with one row per seed plus aggregate rows.
+drawdown, Sharpe-like ratio, validation loss, and the reallocation diagnostic
+counts. The aggregate CSV mirrors the same report-facing fields with one row per
+seed plus aggregate rows.
 
 Useful options:
 
@@ -68,6 +72,7 @@ Useful options:
 python -m python.training.train_td3bc_multi_seed \
   --seeds 7,11,19 \
   --epochs 100 \
+  --rebalance-materiality-bips 10 \
   --output-dir python/data/processed/td3bc_multi_seed_report
 ```
 
@@ -97,6 +102,16 @@ The shared Python simulator and reporting pipeline remain authoritative. TS-back
 TS-backed baseline evaluation now uses a persistent TS worker over stdin/stdout for performance; canonical input/output semantics are unchanged.
 Transition datasets and learned-policy checkpoints now carry an explicit gas-aware state schema version. Regenerate cached transitions or checkpoints if they predate the current state layout.
 When enabled through the Python training/evaluation entrypoints, the simulator volatility penalty is `lambda_vol * sigma_t`, where `sigma_t` is the rolling standard deviation of `r_t = sum_i(w_i,t * supply_apy_i,t)` over the configured episode-local window. The default window length is `24` steps.
+
+Reallocation metrics use simulator-side execution semantics:
+
+- `rebalance_materiality_bips` defaults to `10`; candidate turnover below this threshold is treated as an execution no-op.
+- `number_of_reallocations` is report-facing and now means materially executed reallocations only.
+- `material_reallocation_steps` is the explicit equivalent of `number_of_reallocations`.
+- `target_change_steps` counts exact target/current weight mismatches before materiality filtering.
+- `zero_turnover_rebalance_steps` counts target changes that were below the simulator materiality threshold and therefore did not execute or incur gas.
+
+Earlier exact-mismatch counting overstated economic rebalancing for Python-native policies such as `equal_weight`; the exact mismatch count is now retained as `target_change_steps` for diagnostics.
 
 Expected artifacts:
 

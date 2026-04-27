@@ -52,6 +52,7 @@ class RewardConfig:
     turnover_penalty_rate: Decimal = DECIMAL_ZERO
     volatility_penalty_rate: Decimal = DECIMAL_ZERO
     volatility_window_steps: int = 24
+    rebalance_materiality_bips: int = 10
 
 
 @dataclass(frozen=True)

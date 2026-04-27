@@ -31,6 +31,9 @@ AGGREGATE_METRIC_NAMES = (
     "total_turnover_assets",
     "total_turnover_bips",
     "number_of_reallocations",
+    "material_reallocation_steps",
+    "target_change_steps",
+    "zero_turnover_rebalance_steps",
     "max_drawdown",
     "sharpe_like_ratio",
     "best_validation_policy_loss",
@@ -152,6 +155,7 @@ def run_td3bc_multi_seed(
     epochs: int = 100,
     volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
+    rebalance_materiality_bips: int = 10,
     batch_size: int = 64,
     eval_every: int = 1,
     save_best_only: bool = False,
@@ -187,6 +191,7 @@ def run_td3bc_multi_seed(
             epochs=epochs,
             volatility_penalty_rate=volatility_penalty_rate,
             volatility_window_steps=volatility_window_steps,
+            rebalance_materiality_bips=rebalance_materiality_bips,
             batch_size=batch_size,
             eval_every=eval_every,
             save_best_only=save_best_only,
@@ -196,6 +201,7 @@ def run_td3bc_multi_seed(
             summary_csv_output_path=summary_csv_output_path,
             trajectory_output_path=trajectory_output_path,
             include_ts_external_policies=include_ts_external_policies,
+            regenerate_incompatible_transitions=transitions_path is None,
         )
         td3_metrics = result["evaluation_results"]["td3_bc"].metrics
         training_metrics = result["training"]
@@ -212,6 +218,9 @@ def run_td3bc_multi_seed(
             "total_turnover_assets": td3_metrics["total_turnover_assets"],
             "total_turnover_bips": td3_metrics["total_turnover_bips"],
             "number_of_reallocations": td3_metrics["number_of_reallocations"],
+            "material_reallocation_steps": td3_metrics["material_reallocation_steps"],
+            "target_change_steps": td3_metrics["target_change_steps"],
+            "zero_turnover_rebalance_steps": td3_metrics["zero_turnover_rebalance_steps"],
             "max_drawdown": td3_metrics["max_drawdown"],
             "sharpe_like_ratio": td3_metrics["sharpe_like_ratio"],
             "best_validation_policy_loss": training_metrics["best_validation_policy_loss"],
@@ -250,6 +259,7 @@ def run_td3bc_multi_seed(
             "save_best_only": save_best_only,
             "volatility_penalty_rate": volatility_penalty_rate,
             "volatility_window_steps": volatility_window_steps,
+            "rebalance_materiality_bips": rebalance_materiality_bips,
             "include_ts_external_policies": include_ts_external_policies,
         },
         "per_seed": per_seed_policies,
@@ -324,6 +334,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--volatility-penalty-rate", default="0")
     parser.add_argument("--volatility-window-steps", type=int, default=24)
     parser.add_argument(
+        "--rebalance-materiality-bips",
+        type=int,
+        default=10,
+        help=(
+            "Minimum candidate turnover in bips required to execute a rebalance, "
+            "charge gas, and count a material reallocation."
+        ),
+    )
+    parser.add_argument(
         "--include-ts-external-policies",
         action="store_true",
         help="Include TS static and rule-based policies via the canonical runner adapter.",
@@ -352,6 +371,7 @@ def main() -> None:
         epochs=args.epochs,
         volatility_penalty_rate=args.volatility_penalty_rate,
         volatility_window_steps=args.volatility_window_steps,
+        rebalance_materiality_bips=args.rebalance_materiality_bips,
         batch_size=args.batch_size,
         eval_every=args.eval_every,
         save_best_only=args.save_best_only,

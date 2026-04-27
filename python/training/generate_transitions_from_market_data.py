@@ -79,6 +79,15 @@ def parse_args() -> argparse.Namespace:
         help="Episode-local rolling window length used to compute volatility sigma_t.",
     )
     parser.add_argument(
+        "--rebalance-materiality-bips",
+        type=int,
+        default=10,
+        help=(
+            "Minimum candidate turnover in bips required to execute a rebalance, "
+            "charge gas, and count a material reallocation."
+        ),
+    )
+    parser.add_argument(
         "--custom-initial-weights-json",
         default="",
         help="JSON object of market->weight_bips used when --initial-setup custom.",
@@ -116,6 +125,7 @@ def main() -> None:
         reward_config=RewardConfig(
             volatility_penalty_rate=Decimal(args.volatility_penalty_rate),
             volatility_window_steps=args.volatility_window_steps,
+            rebalance_materiality_bips=args.rebalance_materiality_bips,
         ),
     )
     rollout = generate_transition_rollout(
@@ -140,6 +150,7 @@ def main() -> None:
         "reward_config": {
             "volatility_penalty_rate": args.volatility_penalty_rate,
             "volatility_window_steps": args.volatility_window_steps,
+            "rebalance_materiality_bips": args.rebalance_materiality_bips,
         },
         "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,

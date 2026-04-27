@@ -95,6 +95,7 @@ def evaluate_policies(
     initial_total_assets: str = "1000000",
     volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
+    rebalance_materiality_bips: int = 10,
     include_ts_external_policies: bool = True,
 ) -> dict[str, Any]:
     LOGGER.info(
@@ -110,6 +111,7 @@ def evaluate_policies(
     reward_config = RewardConfig(
         volatility_penalty_rate=Decimal(volatility_penalty_rate),
         volatility_window_steps=volatility_window_steps,
+        rebalance_materiality_bips=rebalance_materiality_bips,
     )
 
     def simulator_factory():
@@ -140,6 +142,7 @@ def evaluate_policies(
         "reward_config": {
             "volatility_penalty_rate": volatility_penalty_rate,
             "volatility_window_steps": volatility_window_steps,
+            "rebalance_materiality_bips": rebalance_materiality_bips,
         },
         "external_policy_mode": "enabled" if include_ts_external_policies else "disabled",
     }
@@ -204,6 +207,15 @@ def parse_args() -> argparse.Namespace:
         help="Episode-local rolling window length used to compute volatility sigma_t.",
     )
     parser.add_argument(
+        "--rebalance-materiality-bips",
+        type=int,
+        default=10,
+        help=(
+            "Minimum candidate turnover in bips required to execute a rebalance, "
+            "charge gas, and count a material reallocation."
+        ),
+    )
+    parser.add_argument(
         "--include-ts-external-policies",
         action="store_true",
         help="Include TS static and rule-based policies via the canonical runner adapter.",
@@ -234,6 +246,7 @@ def main() -> None:
         initial_total_assets=args.initial_total_assets,
         volatility_penalty_rate=args.volatility_penalty_rate,
         volatility_window_steps=args.volatility_window_steps,
+        rebalance_materiality_bips=args.rebalance_materiality_bips,
         include_ts_external_policies=args.include_ts_external_policies,
     )
     for name, artifact in results.items():

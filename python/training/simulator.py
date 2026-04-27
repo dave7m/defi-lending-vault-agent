@@ -137,6 +137,8 @@ class MarketDrivenVaultSimulator:
         self.reward_config = reward_config or RewardConfig()
         if self.reward_config.volatility_window_steps <= 0:
             raise ValueError("volatility_window_steps must be positive")
+        if self.reward_config.rebalance_materiality_bips < 0:
+            raise ValueError("rebalance_materiality_bips must be non-negative")
         self._index = 0
         self._state: SimulatorState | None = None
         self._yield_proxy_history: deque[Decimal] = deque(
@@ -254,43 +256,54 @@ class MarketDrivenVaultSimulator:
         next_row = self.timeline[self._index + 1]
         target_weights = self._normalize_target_weights(action)
         current_weights = self._current_weights_with_idle(state)
-        noop = target_weights == current_weights
+        target_changed = target_weights != current_weights
 
-        if noop:
+        target_assets_pre_cost = {
+            market_id: state.total_assets
+            * Decimal(target_weights[market_id])
+            / Decimal(BIPS_DENOMINATOR)
+            for market_id in self.market_ids
+        }
+        target_idle_pre_cost = state.total_assets - sum(
+            target_assets_pre_cost.values(), start=DECIMAL_ZERO
+        )
+        candidate_delta_by_sleeve = {
+            market_id: target_assets_pre_cost[market_id] - state.per_market_current_assets[market_id]
+            for market_id in self.market_ids
+        }
+        candidate_delta_by_sleeve[IDLE_KEY] = target_idle_pre_cost - state.idle_assets
+        candidate_turnover_assets = (
+            sum(abs(delta) for delta in candidate_delta_by_sleeve.values()) / Decimal("2")
+        )
+        candidate_turnover_bips = self._bips_from_ratio(
+            candidate_turnover_assets / state.total_assets
+            if state.total_assets > DECIMAL_ZERO
+            else DECIMAL_ZERO
+        )
+        material_reallocation = (
+            target_changed
+            and candidate_turnover_bips >= self.reward_config.rebalance_materiality_bips
+        )
+        noop = not material_reallocation
+
+        if not material_reallocation:
             turnover_assets = DECIMAL_ZERO
             turnover_bips = 0
             gas_cost = DECIMAL_ZERO
             turnover_penalty = DECIMAL_ZERO
             transaction_cost = DECIMAL_ZERO
             clipped_transaction_cost = False
-            target_assets_pre_cost = dict(state.per_market_current_assets)
-            delta_by_sleeve = {market_id: DECIMAL_ZERO for market_id in self.market_ids}
-            delta_by_sleeve[IDLE_KEY] = DECIMAL_ZERO
+            executed_delta_by_sleeve = {
+                market_id: DECIMAL_ZERO for market_id in self.market_ids
+            }
+            executed_delta_by_sleeve[IDLE_KEY] = DECIMAL_ZERO
             rebalanced_assets = dict(state.per_market_current_assets)
             rebalanced_idle_assets = state.idle_assets
+            executed_weights = current_weights
         else:
-            target_assets_pre_cost = {
-                market_id: state.total_assets
-                * Decimal(target_weights[market_id])
-                / Decimal(BIPS_DENOMINATOR)
-                for market_id in self.market_ids
-            }
-            target_idle_pre_cost = state.total_assets - sum(
-                target_assets_pre_cost.values(), start=DECIMAL_ZERO
-            )
-
-            delta_by_sleeve = {
-                market_id: target_assets_pre_cost[market_id] - state.per_market_current_assets[market_id]
-                for market_id in self.market_ids
-            }
-            delta_by_sleeve[IDLE_KEY] = target_idle_pre_cost - state.idle_assets
-
-            turnover_assets = (
-                sum(abs(delta) for delta in delta_by_sleeve.values()) / Decimal("2")
-            )
-            turnover_bips = self._bips_from_ratio(
-                turnover_assets / state.total_assets if state.total_assets > DECIMAL_ZERO else DECIMAL_ZERO
-            )
+            executed_delta_by_sleeve = dict(candidate_delta_by_sleeve)
+            turnover_assets = candidate_turnover_assets
+            turnover_bips = candidate_turnover_bips
 
             gas_cost = self._estimate_gas_cost(current_row.timestamp)
             turnover_penalty = turnover_assets * self.reward_config.turnover_penalty_rate
@@ -309,6 +322,7 @@ class MarketDrivenVaultSimulator:
             rebalanced_idle_assets = post_cost_total_assets - sum(
                 rebalanced_assets.values(), start=DECIMAL_ZERO
             )
+            executed_weights = target_weights
 
         market_returns: dict[str, Decimal] = {}
         next_market_assets: dict[str, Decimal] = {}
@@ -332,7 +346,7 @@ class MarketDrivenVaultSimulator:
             next_market_assets.values(), start=DECIMAL_ZERO
         )
         instantaneous_yield_proxy = self._compute_portfolio_instantaneous_yield_proxy(
-            target_weights=target_weights,
+            target_weights=executed_weights,
             market_features=current_row.markets,
         )
         self._yield_proxy_history.append(instantaneous_yield_proxy)
@@ -363,6 +377,11 @@ class MarketDrivenVaultSimulator:
             "next_timestamp": next_row.timestamp,
             "target_weights_bips": dict(target_weights),
             "current_weights_bips": dict(current_weights),
+            "target_changed": target_changed,
+            "material_reallocation": material_reallocation,
+            "rebalance_materiality_bips": self.reward_config.rebalance_materiality_bips,
+            "candidate_turnover_assets": float(candidate_turnover_assets),
+            "candidate_turnover_bips": candidate_turnover_bips,
             "turnover_assets": float(turnover_assets),
             "turnover_bips": turnover_bips,
             "gas_cost": float(gas_cost),
@@ -378,11 +397,11 @@ class MarketDrivenVaultSimulator:
                 for market_id in self.market_ids
             },
             "per_market_inflows": {
-                market_id: float(max(delta_by_sleeve[market_id], DECIMAL_ZERO))
+                market_id: float(max(executed_delta_by_sleeve[market_id], DECIMAL_ZERO))
                 for market_id in self.market_ids
             },
             "per_market_outflows": {
-                market_id: float(max(-delta_by_sleeve[market_id], DECIMAL_ZERO))
+                market_id: float(max(-executed_delta_by_sleeve[market_id], DECIMAL_ZERO))
                 for market_id in self.market_ids
             },
             "per_market_earned_yield": {

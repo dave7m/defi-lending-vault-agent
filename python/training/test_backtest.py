@@ -13,6 +13,7 @@ try:
     from training.backtest import (
         build_test_window_simulator,
         compare_policies,
+        run_backtest,
         write_evaluation_summary_csv,
     )
     from training.evaluation import (
@@ -186,6 +187,9 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "annualized_return",
                     "total_turnover_assets",
                     "number_of_reallocations",
+                    "material_reallocation_steps",
+                    "target_change_steps",
+                    "zero_turnover_rebalance_steps",
                     "total_gas_cost",
                     "max_drawdown",
                     "sharpe_like_ratio",
@@ -306,6 +310,9 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "total_turnover_assets": 50.0,
                     "total_turnover_bips": 500,
                     "number_of_reallocations": 1,
+                    "material_reallocation_steps": 1,
+                    "target_change_steps": 3,
+                    "zero_turnover_rebalance_steps": 2,
                     "total_gas_cost": 0.5,
                     "max_drawdown": 0.0,
                     "sharpe_like_ratio": 1.2,
@@ -321,6 +328,9 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "total_turnover_assets": 40.0,
                     "total_turnover_bips": 400,
                     "number_of_reallocations": 1,
+                    "material_reallocation_steps": 1,
+                    "target_change_steps": 2,
+                    "zero_turnover_rebalance_steps": 1,
                     "total_gas_cost": 0.4,
                     "max_drawdown": 0.0,
                     "sharpe_like_ratio": 1.1,
@@ -340,6 +350,38 @@ class BacktestEvaluationTest(unittest.TestCase):
             self.assertIn("final_total_assets", reader.fieldnames)
             self.assertIn("annualized_return", reader.fieldnames)
             self.assertIn("sharpe_like_ratio", reader.fieldnames)
+            self.assertIn("material_reallocation_steps", reader.fieldnames)
+            self.assertIn("target_change_steps", reader.fieldnames)
+            self.assertIn("zero_turnover_rebalance_steps", reader.fieldnames)
+
+    def test_equal_weight_reallocation_count_uses_material_execution(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            transitions_path = Path(tmpdir) / "transitions.json"
+            load_or_generate_transition_payload(
+                dataset_path=self.dataset_path,
+                transitions_path=transitions_path,
+                policy_name="yield_chasing",
+                initial_setup="equal_weight",
+                initial_total_assets="1000",
+            )
+            simulator, _ = build_test_window_simulator(
+                self.dataset_path,
+                transitions_path,
+                initial_total_assets="1000",
+            )
+            artifact = run_backtest(
+                simulator,
+                build_baseline_policies()["equal_weight"],
+                policy_name="equal_weight",
+                initial_total_assets="1000",
+            )
+
+        metrics = artifact.metrics
+        self.assertEqual(metrics["num_steps"], 400)
+        self.assertEqual(metrics["number_of_reallocations"], 1)
+        self.assertEqual(metrics["material_reallocation_steps"], 1)
+        self.assertGreater(metrics["target_change_steps"], metrics["material_reallocation_steps"])
+        self.assertGreater(metrics["zero_turnover_rebalance_steps"], 0)
 
     def test_multi_seed_helpers_parse_seeds_and_compute_aggregate_statistics(self) -> None:
         self.assertEqual(parse_seed_list("1, 2,3"), [1, 2, 3])
@@ -354,6 +396,9 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "total_turnover_assets": 10.0,
                     "total_turnover_bips": 100,
                     "number_of_reallocations": 2,
+                    "material_reallocation_steps": 2,
+                    "target_change_steps": 5,
+                    "zero_turnover_rebalance_steps": 3,
                     "max_drawdown": 0.0,
                     "sharpe_like_ratio": 1.0,
                     "best_validation_policy_loss": 0.2,
@@ -367,6 +412,9 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "total_turnover_assets": 14.0,
                     "total_turnover_bips": 140,
                     "number_of_reallocations": 4,
+                    "material_reallocation_steps": 4,
+                    "target_change_steps": 6,
+                    "zero_turnover_rebalance_steps": 2,
                     "max_drawdown": 0.01,
                     "sharpe_like_ratio": 2.0,
                     "best_validation_policy_loss": 0.1,
@@ -379,6 +427,8 @@ class BacktestEvaluationTest(unittest.TestCase):
         self.assertEqual(stats["final_total_assets"]["min"], 100.0)
         self.assertEqual(stats["final_total_assets"]["max"], 104.0)
         self.assertEqual(stats["number_of_reallocations"]["mean"], 3.0)
+        self.assertEqual(stats["material_reallocation_steps"]["mean"], 3.0)
+        self.assertEqual(stats["target_change_steps"]["mean"], 5.5)
 
     def test_multi_seed_runner_writes_aggregate_artifacts_with_stable_layout(self) -> None:
         class FakeArtifact:
@@ -394,6 +444,9 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "total_turnover_assets": float(seed * 10),
                     "total_turnover_bips": seed * 100,
                     "number_of_reallocations": seed,
+                    "material_reallocation_steps": seed,
+                    "target_change_steps": seed + 1,
+                    "zero_turnover_rebalance_steps": 1,
                     "total_gas_cost": seed / 10.0,
                     "max_drawdown": seed / 10000.0,
                     "sharpe_like_ratio": float(seed),
