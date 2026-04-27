@@ -191,6 +191,8 @@ JSON/CSV summaries under `python/data/processed/td3bc_multi_seed/`. See
 
 The default report-facing comparison set is `td3_bc`, `no_op`, `equal_weight`,
 `ts_static_equal`, `ts_static_tvl`, `ts_rule_apy`, and `ts_rule_apy_tvl`.
+Canonical evaluation writes one trajectory CSV per evaluated policy under
+`python/data/processed/trajectories/` for report plotting and deeper analysis.
 
 Offline evaluation uses simulator-side rebalance materiality filtering
 (`--rebalance-materiality-bips`, default `10`). `number_of_reallocations` now

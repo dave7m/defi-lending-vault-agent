@@ -18,8 +18,10 @@ from .dataset import (
 from .ml_dataset import chronological_split_transitions
 from .simulator import MarketDrivenVaultSimulator, load_market_timeline
 from .types import (
+    BIPS_DENOMINATOR,
     GasModelConfig,
     HOURS_PER_YEAR,
+    IDLE_KEY,
     KNOWN_MARKET_IDS,
     RewardConfig,
     SimulatorState,
@@ -158,6 +160,89 @@ def _compute_annualized_return(
     return (final_total_assets / initial_total_assets) ** (HOURS_PER_YEAR / elapsed_hours) - 1.0
 
 
+def _compute_drawdown(*, value: float, peak: float) -> float:
+    if peak <= 0:
+        return 0.0
+    return max((peak - value) / peak, 0.0)
+
+
+def _trajectory_row(
+    *,
+    step_index: int,
+    state: SimulatorState,
+    reward: float,
+    cumulative_reward: float,
+    running_peak_total_assets: float,
+    info: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    resolved_info = dict(info or {})
+    reward_breakdown = resolved_info.get("reward_breakdown", {})
+    if not isinstance(reward_breakdown, Mapping):
+        reward_breakdown = {}
+
+    row: dict[str, Any] = {
+        "step_index": step_index,
+        "timestamp": state.timestamp,
+        "total_assets": float(state.total_assets),
+        "idle_assets": float(state.idle_assets),
+        "idle_weight_bips": state.idle_weight_bips,
+        "idle_weight": state.idle_weight_bips / BIPS_DENOMINATOR,
+        "reward": reward,
+        "cumulative_reward": cumulative_reward,
+        "drawdown": _compute_drawdown(
+            value=float(state.total_assets),
+            peak=running_peak_total_assets,
+        ),
+        "turnover_assets": float(resolved_info.get("turnover_assets", 0.0)),
+        "turnover_bips": int(resolved_info.get("turnover_bips", 0)),
+        "candidate_turnover_assets": float(
+            resolved_info.get("candidate_turnover_assets", resolved_info.get("turnover_assets", 0.0))
+        ),
+        "candidate_turnover_bips": int(
+            resolved_info.get("candidate_turnover_bips", resolved_info.get("turnover_bips", 0))
+        ),
+        "gas_cost": float(resolved_info.get("gas_cost", 0.0)),
+        "turnover_penalty": float(resolved_info.get("turnover_penalty", 0.0)),
+        "transaction_cost": float(resolved_info.get("transaction_cost", 0.0)),
+        "earned_yield": float(resolved_info.get("earned_yield", 0.0)),
+        "portfolio_instantaneous_yield_proxy": float(
+            resolved_info.get("portfolio_instantaneous_yield_proxy", 0.0)
+        ),
+        "rolling_volatility": float(resolved_info.get("rolling_volatility", 0.0)),
+        "volatility_penalty": float(resolved_info.get("volatility_penalty", 0.0)),
+        "reallocated": bool(resolved_info.get("material_reallocation", False)),
+        "target_changed": bool(resolved_info.get("target_changed", False)),
+        "material_reallocation": bool(resolved_info.get("material_reallocation", False)),
+        "noop": bool(resolved_info.get("noop", True)),
+        "reward_breakdown_reward": float(reward_breakdown.get("reward", reward)),
+        "reward_breakdown_earned_yield": float(reward_breakdown.get("earned_yield", 0.0)),
+        "reward_breakdown_gas_cost": float(reward_breakdown.get("gas_cost", 0.0)),
+        "reward_breakdown_turnover_penalty": float(
+            reward_breakdown.get("turnover_penalty", 0.0)
+        ),
+        "reward_breakdown_volatility_penalty": float(
+            reward_breakdown.get("volatility_penalty", 0.0)
+        ),
+    }
+
+    target_weights = resolved_info.get("target_weights_bips", {})
+    if not isinstance(target_weights, Mapping):
+        target_weights = {}
+
+    for market_id in state.market_features:
+        row[f"{market_id}_assets"] = float(state.per_market_current_assets[market_id])
+        row[f"{market_id}_weight_bips"] = state.per_market_current_weights_bips[market_id]
+        row[f"{market_id}_weight"] = (
+            state.per_market_current_weights_bips[market_id] / BIPS_DENOMINATOR
+        )
+        row[f"{market_id}_target_weight_bips"] = int(target_weights.get(market_id, 0))
+        row[f"{market_id}_supply_apy_bips"] = state.market_features[market_id].supply_apy_bips
+        row[f"{market_id}_utilization_bips"] = state.market_features[market_id].utilization_bips
+
+    row[f"{IDLE_KEY}_target_weight_bips"] = int(target_weights.get(IDLE_KEY, state.idle_weight_bips))
+    return row
+
+
 def run_backtest(
     simulator: MarketDrivenVaultSimulator,
     policy_fn: PolicyFn,
@@ -173,22 +258,16 @@ def run_backtest(
     initial_total_assets_decimal = initial_state.total_assets
 
     rewards: list[float] = []
+    cumulative_reward = 0.0
+    running_peak_total_assets = float(initial_state.total_assets)
     trajectory = [
-        {
-            "timestamp": initial_state.timestamp,
-            "total_assets": float(initial_state.total_assets),
-            "idle_assets": float(initial_state.idle_assets),
-            "reward": 0.0,
-            "turnover_assets": 0.0,
-            "turnover_bips": 0,
-            "gas_cost": 0.0,
-            "transaction_cost": 0.0,
-            "reallocated": False,
-            "target_changed": False,
-            "material_reallocation": False,
-            "candidate_turnover_assets": 0.0,
-            "candidate_turnover_bips": 0,
-        }
+        _trajectory_row(
+            step_index=0,
+            state=initial_state,
+            reward=0.0,
+            cumulative_reward=cumulative_reward,
+            running_peak_total_assets=running_peak_total_assets,
+        )
     ]
     total_turnover_assets = 0.0
     total_turnover_bips = 0
@@ -201,7 +280,13 @@ def run_backtest(
         state = simulator.state
         action = dict(policy_fn(state))
         next_state, reward, _, info = simulator.step(action)
-        rewards.append(float(reward))
+        reward_float = float(reward)
+        rewards.append(reward_float)
+        cumulative_reward += reward_float
+        running_peak_total_assets = max(
+            running_peak_total_assets,
+            float(next_state.total_assets),
+        )
         total_turnover_assets += float(info["turnover_assets"])
         total_turnover_bips += int(info["turnover_bips"])
         total_gas_cost += float(info["gas_cost"])
@@ -212,21 +297,14 @@ def run_backtest(
         zero_turnover_rebalance_steps += 1 if target_changed and not material_reallocation else 0
 
         trajectory.append(
-            {
-                "timestamp": next_state.timestamp,
-                "total_assets": float(next_state.total_assets),
-                "idle_assets": float(next_state.idle_assets),
-                "reward": float(reward),
-                "turnover_assets": float(info["turnover_assets"]),
-                "turnover_bips": int(info["turnover_bips"]),
-                "gas_cost": float(info["gas_cost"]),
-                "transaction_cost": float(info["transaction_cost"]),
-                "reallocated": material_reallocation,
-                "target_changed": target_changed,
-                "material_reallocation": material_reallocation,
-                "candidate_turnover_assets": float(info.get("candidate_turnover_assets", info["turnover_assets"])),
-                "candidate_turnover_bips": int(info.get("candidate_turnover_bips", info["turnover_bips"])),
-            }
+            _trajectory_row(
+                step_index=len(rewards),
+                state=next_state,
+                reward=reward_float,
+                cumulative_reward=cumulative_reward,
+                running_peak_total_assets=running_peak_total_assets,
+                info=info,
+            )
         )
 
     final_total_assets = float(simulator.state.total_assets)
@@ -355,6 +433,31 @@ def write_trajectory_csv(output_path: str | Path, artifact: BacktestArtifacts) -
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(artifact.trajectory)
+
+
+def trajectory_filename_for_policy(policy_name: str) -> str:
+    safe_name = "".join(
+        character if character.isalnum() or character == "_" else "_"
+        for character in policy_name
+    ).strip("_")
+    if not safe_name:
+        raise ValueError("policy_name must contain at least one filename-safe character")
+    return f"trajectory_{safe_name}.csv"
+
+
+def write_policy_trajectory_csvs(
+    output_dir: str | Path,
+    *,
+    results: Mapping[str, BacktestArtifacts],
+) -> dict[str, str]:
+    resolved_output_dir = Path(output_dir)
+    resolved_output_dir.mkdir(parents=True, exist_ok=True)
+    paths: dict[str, str] = {}
+    for policy_name, artifact in results.items():
+        path = resolved_output_dir / trajectory_filename_for_policy(policy_name)
+        write_trajectory_csv(path, artifact)
+        paths[policy_name] = str(path)
+    return paths
 
 
 def describe_market_dataset(dataset_path: str | Path) -> dict[str, Any]:

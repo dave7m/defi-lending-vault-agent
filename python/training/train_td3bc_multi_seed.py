@@ -178,7 +178,7 @@ def run_td3bc_multi_seed(
         checkpoint_path = seed_dir / "checkpoints" / "td3bc_policy.pt"
         summary_output_path = seed_dir / "evaluation" / "evaluation_summary.json"
         summary_csv_output_path = seed_dir / "evaluation" / "evaluation_summary.csv"
-        trajectory_output_path = seed_dir / "evaluation" / "test_trajectory.csv"
+        trajectory_output_path = seed_dir / "evaluation" / "trajectories"
 
         print(f"\n=== TD3-BC seed {seed} ===")
         result = train_td3bc_from_market_data(

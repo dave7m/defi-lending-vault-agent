@@ -55,7 +55,8 @@ Default multi-seed outputs are written under:
 - `python/data/processed/td3bc_multi_seed/seeds/seed_0001/checkpoints/td3bc_policy.pt`
 - `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.json`
 - `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.csv`
-- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/test_trajectory.csv`
+- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/trajectories/trajectory_td3_bc.csv`
+- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/trajectories/trajectory_<policy_name>.csv`
 - `python/data/processed/td3bc_multi_seed/aggregate/multi_seed_summary.json`
 - `python/data/processed/td3bc_multi_seed/aggregate/multi_seed_summary.csv`
 
@@ -105,7 +106,21 @@ Expected evaluation artifacts:
 
 - `python/data/processed/evaluation_summary.json`
 - `python/data/processed/evaluation_summary.csv`
-- `python/data/processed/test_trajectory.csv`
+- `python/data/processed/trajectories/trajectory_td3_bc.csv`
+- `python/data/processed/trajectories/trajectory_no_op.csv`
+- `python/data/processed/trajectories/trajectory_equal_weight.csv`
+- `python/data/processed/trajectories/trajectory_ts_static_equal.csv`
+- `python/data/processed/trajectories/trajectory_ts_static_tvl.csv`
+- `python/data/processed/trajectories/trajectory_ts_rule_apy.csv`
+- `python/data/processed/trajectories/trajectory_ts_rule_apy_tvl.csv`
+
+Each trajectory CSV is produced by the same backtest pass as the summary metrics
+and uses a consistent schema across policies. The rows include step index,
+timestamp, total assets, cumulative reward, drawdown, gas, turnover, material
+reallocation diagnostics, idle allocation, per-market assets/weights, per-market
+target weights, APY/utilization snapshots, and reward decomposition fields. The
+summary JSON metadata includes a `trajectory_paths` map for the evaluated
+policies.
 
 The shared Python simulator and reporting pipeline remain authoritative. TS-backed baselines still preserve their own cap, idle-reserve, and rebalance-threshold semantics.
 TS-backed baseline evaluation now uses a persistent TS worker over stdin/stdout for performance; canonical input/output semantics are unchanged.
@@ -128,6 +143,6 @@ Expected artifacts:
 - `python/data/processed/td3bc_policy.pt`
 - `python/data/processed/evaluation_summary.json`
 - `python/data/processed/evaluation_summary.csv`
-- `python/data/processed/test_trajectory.csv`
+- `python/data/processed/trajectories/trajectory_<policy_name>.csv`
 
 The older snapshot-based training path is not the main workflow and should not be used for the RL pipeline above.

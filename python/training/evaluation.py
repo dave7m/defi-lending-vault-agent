@@ -23,6 +23,7 @@ from .backtest import (
     describe_market_dataset,
     write_evaluation_summary,
     write_evaluation_summary_csv,
+    write_policy_trajectory_csvs,
     write_trajectory_csv,
 )
 from .external_policies import build_external_baseline_policies
@@ -33,6 +34,13 @@ from .types import KNOWN_MARKET_IDS, RewardConfig
 LOGGER = logging.getLogger(__name__)
 
 DEFAULT_REPORT_BASELINE_POLICY_NAMES = ("no_op", "equal_weight")
+
+
+def _resolve_trajectory_output_dir(trajectory_output_path: str | Path) -> Path:
+    path = Path(trajectory_output_path)
+    if path.suffix.lower() == ".csv":
+        return path.parent
+    return path
 
 
 def build_evaluation_policies(
@@ -138,6 +146,17 @@ def evaluate_policies(
         policies,
         initial_total_assets=initial_total_assets,
     )
+    trajectory_paths: dict[str, str] = {}
+    if trajectory_output_path is not None:
+        trajectory_output_dir = _resolve_trajectory_output_dir(trajectory_output_path)
+        trajectory_paths = write_policy_trajectory_csvs(
+            trajectory_output_dir,
+            results=results,
+        )
+        legacy_trajectory_path = Path(trajectory_output_path)
+        if legacy_trajectory_path.suffix.lower() == ".csv":
+            write_trajectory_csv(legacy_trajectory_path, results["td3_bc"])
+        LOGGER.info("Wrote per-policy trajectory CSVs to %s", trajectory_output_dir)
     _, window_metadata = build_test_window_simulator(
         dataset_path,
         transitions_path,
@@ -154,15 +173,13 @@ def evaluate_policies(
             "rebalance_materiality_bips": rebalance_materiality_bips,
         },
         "external_policy_mode": "enabled" if include_ts_external_policies else "disabled",
+        "trajectory_paths": trajectory_paths,
     }
     LOGGER.info("Evaluation window metadata: %s", window_metadata["window"])
     write_evaluation_summary(summary_output_path, metadata=metadata, results=results)
     LOGGER.info("Wrote JSON summary to %s", summary_output_path)
     write_evaluation_summary_csv(summary_csv_output_path, results=results)
     LOGGER.info("Wrote CSV summary to %s", summary_csv_output_path)
-    if trajectory_output_path is not None:
-        write_trajectory_csv(trajectory_output_path, results["td3_bc"])
-        LOGGER.info("Wrote TD3-BC trajectory CSV to %s", trajectory_output_path)
     LOGGER.info("Evaluation completed")
     return results
 
@@ -196,8 +213,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--trajectory-output",
-        default="python/data/processed/test_trajectory.csv",
-        help="Where to write the TD3-BC test trajectory CSV.",
+        default="python/data/processed/trajectories",
+        help=(
+            "Directory for per-policy trajectory CSVs. If a .csv path is provided, "
+            "per-policy files are written to its parent and the TD3-BC legacy CSV is also written there."
+        ),
     )
     parser.add_argument(
         "--initial-total-assets",

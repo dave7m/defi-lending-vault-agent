@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -96,7 +97,7 @@ class BacktestEvaluationTest(unittest.TestCase):
             checkpoint_path = tmpdir_path / "td3bc_policy.pt"
             summary_path = tmpdir_path / "evaluation_summary.json"
             summary_csv_path = tmpdir_path / "evaluation_summary.csv"
-            trajectory_path = tmpdir_path / "trajectory.csv"
+            trajectory_path = tmpdir_path / "trajectories"
 
             payload = load_or_generate_transition_payload(
                 dataset_path=self.dataset_path,
@@ -131,6 +132,30 @@ class BacktestEvaluationTest(unittest.TestCase):
             self.assertTrue(summary_path.exists())
             self.assertTrue(summary_csv_path.exists())
             self.assertTrue(trajectory_path.exists())
+            expected_trajectory_names = {
+                "trajectory_td3_bc.csv",
+                "trajectory_no_op.csv",
+                "trajectory_equal_weight.csv",
+            }
+            self.assertEqual(
+                {path.name for path in trajectory_path.glob("trajectory_*.csv")},
+                expected_trajectory_names,
+            )
+            with summary_path.open("r", encoding="utf-8") as handle:
+                summary_payload = json.load(handle)
+            self.assertEqual(
+                set(summary_payload["metadata"]["trajectory_paths"].keys()),
+                {"td3_bc", "no_op", "equal_weight"},
+            )
+            with (trajectory_path / "trajectory_equal_weight.csv").open(
+                "r", encoding="utf-8", newline=""
+            ) as handle:
+                trajectory_rows = list(csv.DictReader(handle))
+            self.assertGreater(len(trajectory_rows), 1)
+            self.assertIn("step_index", trajectory_rows[0])
+            self.assertIn("cumulative_reward", trajectory_rows[0])
+            self.assertIn("drawdown", trajectory_rows[0])
+            self.assertIn(f"{KNOWN_MARKET_IDS[0]}_weight_bips", trajectory_rows[0])
             self.assertIn("td3_bc", results)
             self.assertNotIn("ts_static_equal", results)
             self.assertNotIn("ts_static_tvl", results)

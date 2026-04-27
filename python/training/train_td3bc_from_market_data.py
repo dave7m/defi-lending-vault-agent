@@ -57,7 +57,7 @@ def train_td3bc_from_market_data(
     checkpoint_path: str | Path = "python/data/processed/td3bc_policy.pt",
     summary_output_path: str | Path = "python/data/processed/evaluation_summary.json",
     summary_csv_output_path: str | Path = "python/data/processed/evaluation_summary.csv",
-    trajectory_output_path: str | Path = "python/data/processed/test_trajectory.csv",
+    trajectory_output_path: str | Path = "python/data/processed/trajectories",
     include_ts_external_policies: bool = True,
     regenerate_incompatible_transitions: bool = False,
 ) -> dict[str, Any]:
@@ -186,7 +186,7 @@ def train_td3bc_from_market_data(
     )
     print(f"Saved evaluation summary to {summary_output_path}")
     print(f"Saved evaluation summary CSV to {summary_csv_output_path}")
-    print(f"Saved TD3-BC test trajectory to {trajectory_output_path}")
+    print(f"Saved per-policy evaluation trajectories to {trajectory_output_path}")
 
     return {
         "seed": seed,
@@ -507,8 +507,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--trajectory-output",
-        default="python/data/processed/test_trajectory.csv",
-        help="Where to write the TD3-BC held-out trajectory CSV.",
+        default="python/data/processed/trajectories",
+        help=(
+            "Directory for per-policy held-out trajectory CSVs. If a .csv path is provided, "
+            "per-policy files are written to its parent and the TD3-BC legacy CSV is also written there."
+        ),
     )
     parser.add_argument(
         "--include-ts-external-policies",
