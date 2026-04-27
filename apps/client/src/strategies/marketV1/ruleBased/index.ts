@@ -1,14 +1,11 @@
 import { rateToApy } from "../../../utils/maths";
 import { MarketV1Data, ReallocationAction, VaultV2Data } from "../../../utils/types";
 import { Strategy } from "../../strategy";
-import { clampTargetAmountsToVaultCaps } from "../capTargets";
 import { encodeMarketParamsV1 } from "../utils";
 
 type RuleBasedMode = "apyChasing" | "apyTvl";
 
-const IDLE_RESERVE_BIPS = 1_000n;
 const BIPS_DENOMINATOR = 10_000n;
-const ALLOCATABLE_BIPS = BIPS_DENOMINATOR - IDLE_RESERVE_BIPS;
 const MIN_DELTA_BIPS = 10n;
 const REBALANCE_THRESHOLD_BIPS = 50n;
 
@@ -23,19 +20,11 @@ export class RuleBasedStrategy implements Strategy {
     const totalAllocatableAssets = vaultData.idleAssets + totalAllocatedAssets;
     if (totalAllocatableAssets <= 0n) return null;
 
-    const idleTargetAssets = (totalAllocatableAssets * IDLE_RESERVE_BIPS) / BIPS_DENOMINATOR;
-    const marketBudgetAssets = totalAllocatableAssets - idleTargetAssets;
     const targetWeightsBips = this.buildTargetWeightsBips(markets);
-    const desiredTargetAmountsAssets = this.computeTargetAmountsAssets(
-      markets,
-      marketBudgetAssets,
-      targetWeightsBips,
-    );
-    const targetAmountsAssets = clampTargetAmountsToVaultCaps(
+    const targetAmountsAssets = this.computeTargetAmountsAssets(
       markets,
       totalAllocatableAssets,
-      marketBudgetAssets,
-      desiredTargetAmountsAssets,
+      targetWeightsBips,
     );
 
     if (!this.shouldRebalance(markets, totalAllocatableAssets, targetAmountsAssets)) return null;
@@ -72,8 +61,14 @@ export class RuleBasedStrategy implements Strategy {
       }
     }
 
-    if (allocations.length === 0 && deallocations.length === 0) return null;
-    return { allocations, deallocations };
+    const boundedAllocations = this.boundAllocationsToAvailableIdle(
+      vaultData.idleAssets,
+      deallocations,
+      allocations,
+    );
+
+    if (boundedAllocations.length === 0 && deallocations.length === 0) return null;
+    return { allocations: boundedAllocations, deallocations };
   }
 
   private buildTargetWeightsBips(markets: MarketV1Data[]): Map<string, bigint> {
@@ -103,7 +98,7 @@ export class RuleBasedStrategy implements Strategy {
     })[0];
 
     if (bestMarket) {
-      weights.set(bestMarket.id.toLowerCase(), ALLOCATABLE_BIPS);
+      weights.set(bestMarket.id.toLowerCase(), BIPS_DENOMINATOR);
     }
 
     return weights;
@@ -132,8 +127,8 @@ export class RuleBasedStrategy implements Strategy {
       const score = scores.get(marketId) ?? 0;
       const weight =
         index === orderedMarketIds.length - 1
-          ? ALLOCATABLE_BIPS - assigned
-          : BigInt(Math.floor((Number(ALLOCATABLE_BIPS) * score) / totalScore));
+          ? BIPS_DENOMINATOR - assigned
+          : BigInt(Math.floor((Number(BIPS_DENOMINATOR) * score) / totalScore));
       weights.set(marketId, weight);
       assigned += weight;
     }
@@ -145,11 +140,12 @@ export class RuleBasedStrategy implements Strategy {
     const orderedMarketIds = markets.map((market) => market.id.toLowerCase());
     const weights = new Map<string, bigint>();
     const count = BigInt(orderedMarketIds.length);
-    const baseWeight = ALLOCATABLE_BIPS / count;
+    const baseWeight = BIPS_DENOMINATOR / count;
     let assigned = 0n;
 
     for (const [index, marketId] of orderedMarketIds.entries()) {
-      const weight = index === orderedMarketIds.length - 1 ? ALLOCATABLE_BIPS - assigned : baseWeight;
+      const weight =
+        index === orderedMarketIds.length - 1 ? BIPS_DENOMINATOR - assigned : baseWeight;
       weights.set(marketId, weight);
       assigned += weight;
     }
@@ -209,7 +205,7 @@ export class RuleBasedStrategy implements Strategy {
 
   private computeTargetAmountsAssets(
     markets: MarketV1Data[],
-    marketBudgetAssets: bigint,
+    totalAllocatableAssets: bigint,
     targetWeightsBips: Map<string, bigint>,
   ): Map<string, bigint> {
     const targetAmountsAssets = new Map<string, bigint>();
@@ -224,12 +220,12 @@ export class RuleBasedStrategy implements Strategy {
     for (const market of markets) {
       const marketId = market.id.toLowerCase();
       const weightBips = targetWeightsBips.get(marketId) ?? 0n;
-      const targetAssets = (marketBudgetAssets * weightBips) / marketWeightSum;
+      const targetAssets = (totalAllocatableAssets * weightBips) / marketWeightSum;
       targetAmountsAssets.set(marketId, targetAssets);
       assignedAssets += targetAssets;
     }
 
-    let remainder = marketBudgetAssets - assignedAssets;
+    let remainder = totalAllocatableAssets - assignedAssets;
     if (remainder <= 0n) return targetAmountsAssets;
 
     const recipientMarketIds = markets
@@ -276,5 +272,25 @@ export class RuleBasedStrategy implements Strategy {
 
   private bigintWadToDecimal(value: bigint): number {
     return Number(value) / 1e18;
+  }
+
+  private boundAllocationsToAvailableIdle(
+    idleAssets: bigint,
+    deallocations: ReallocationAction[],
+    allocations: ReallocationAction[],
+  ): ReallocationAction[] {
+    let remainingIdle = idleAssets + deallocations.reduce((sum, action) => sum + action.assets, 0n);
+    const boundedAllocations: ReallocationAction[] = [];
+
+    for (const allocation of allocations) {
+      if (remainingIdle <= 0n) break;
+      const assets = allocation.assets <= remainingIdle ? allocation.assets : remainingIdle;
+      if (assets > 0n) {
+        boundedAllocations.push({ ...allocation, assets });
+        remainingIdle -= assets;
+      }
+    }
+
+    return boundedAllocations;
   }
 }

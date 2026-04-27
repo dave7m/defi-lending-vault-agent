@@ -98,9 +98,9 @@ By default, `python.training.evaluation` now includes:
 - `ts_rule_apy_tvl`
 
 The TS-backed baselines run through the canonical TS worker adapter, preserving
-the TS strategy cap, idle-reserve, and rebalance-threshold semantics. The older
-Python-native `rule_based` helper remains available for internal experiments but
-is not part of the default report-facing comparison set.
+the TS strategy ranking/weighting, rebalance-threshold, and min-delta semantics.
+The older Python-native `rule_based` helper remains available for internal
+experiments but is not part of the default report-facing comparison set.
 
 Expected evaluation artifacts:
 
@@ -152,7 +152,10 @@ Generated plots include:
 - `reward_curves_by_strategy.png`
 - `utility_summary.png`
 
-The shared Python simulator and reporting pipeline remain authoritative. TS-backed baselines still preserve their own cap, idle-reserve, and rebalance-threshold semantics.
+The shared Python simulator and reporting pipeline remain authoritative. TS-backed
+baselines still preserve their own ranking/weighting, rebalance-threshold, and
+min-delta semantics, but no longer impose a strategy-level idle reserve or
+vault-cap clamp.
 TS-backed baseline evaluation now uses a persistent TS worker over stdin/stdout for performance; canonical input/output semantics are unchanged.
 Transition datasets and learned-policy checkpoints now carry an explicit gas-aware state schema version. Regenerate cached transitions or checkpoints if they predate the current state layout.
 When enabled through the Python training/evaluation entrypoints, the simulator volatility penalty is `lambda_vol * sigma_t`, where `sigma_t` is the rolling standard deviation of `r_t = sum_i(w_i,t * supply_apy_i,t)` over the configured episode-local window. The default window length is `24` steps.

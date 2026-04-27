@@ -139,6 +139,7 @@ describe("pythonAgent strategy", () => {
             targetWeightsBips: {
               [MARKET_A_ID]: 5000,
               [MARKET_B_ID]: 5000,
+              "0xidle": 0,
             },
           }),
         );
@@ -196,6 +197,7 @@ describe("pythonAgent strategy", () => {
             targetWeightsBips: {
               [MARKET_A_ID]: 7000,
               [MARKET_B_ID]: 3000,
+              "0xidle": 0,
             },
           }),
         );

@@ -1,13 +1,10 @@
 import { MarketV1Data, ReallocationAction, VaultV2Data } from "../../../utils/types";
 import { Strategy } from "../../strategy";
-import { clampTargetAmountsToVaultCaps } from "../capTargets";
 import { encodeMarketParamsV1 } from "../utils";
 
 type StaticMode = "equal" | "tvlWeighted";
 
-const IDLE_RESERVE_BIPS = 1_000n;
 const BIPS_DENOMINATOR = 10_000n;
-const ALLOCATABLE_BIPS = BIPS_DENOMINATOR - IDLE_RESERVE_BIPS;
 const MIN_DELTA_BIPS = 10n;
 const REBALANCE_THRESHOLD_BIPS = 50n;
 
@@ -21,23 +18,15 @@ export class StaticStrategy implements Strategy {
     const totalAllocatedAssets = markets.reduce((sum, market) => sum + market.vaultAssets, 0n);
     const totalAllocatableAssets = vaultData.idleAssets + totalAllocatedAssets;
     if (totalAllocatableAssets <= 0n) return null;
-    const idleTargetAssets = (totalAllocatableAssets * IDLE_RESERVE_BIPS) / BIPS_DENOMINATOR;
-    const marketBudgetAssets = totalAllocatableAssets - idleTargetAssets;
 
     const targetWeightsBips =
       this.mode === "equal"
         ? this.buildEqualTargetWeightsBips(markets)
         : this.buildTvlWeightedTargetWeightsBips(markets);
-    const desiredTargetAmountsAssets = this.computeTargetAmountsAssets(
-      markets,
-      marketBudgetAssets,
-      targetWeightsBips,
-    );
-    const targetAmountsAssets = clampTargetAmountsToVaultCaps(
+    const targetAmountsAssets = this.computeTargetAmountsAssets(
       markets,
       totalAllocatableAssets,
-      marketBudgetAssets,
-      desiredTargetAmountsAssets,
+      targetWeightsBips,
     );
 
     if (!this.shouldRebalance(markets, totalAllocatableAssets, targetAmountsAssets)) return null;
@@ -74,19 +63,25 @@ export class StaticStrategy implements Strategy {
       }
     }
 
-    if (allocations.length === 0 && deallocations.length === 0) return null;
-    return { allocations, deallocations };
+    const boundedAllocations = this.boundAllocationsToAvailableIdle(
+      vaultData.idleAssets,
+      deallocations,
+      allocations,
+    );
+
+    if (boundedAllocations.length === 0 && deallocations.length === 0) return null;
+    return { allocations: boundedAllocations, deallocations };
   }
 
   private buildEqualTargetWeightsBips(markets: MarketV1Data[]): Map<string, bigint> {
     const marketIds = markets.map((market) => market.id.toLowerCase());
     const baseWeights = new Map<string, bigint>();
     const count = BigInt(marketIds.length);
-    const baseWeight = ALLOCATABLE_BIPS / count;
+    const baseWeight = BIPS_DENOMINATOR / count;
     let assigned = 0n;
 
     for (const [index, marketId] of marketIds.entries()) {
-      const weight = index === marketIds.length - 1 ? ALLOCATABLE_BIPS - assigned : baseWeight;
+      const weight = index === marketIds.length - 1 ? BIPS_DENOMINATOR - assigned : baseWeight;
       baseWeights.set(marketId, weight);
       assigned += weight;
     }
@@ -108,8 +103,8 @@ export class StaticStrategy implements Strategy {
       const marketId = market.id.toLowerCase();
       const weight =
         index === markets.length - 1
-          ? ALLOCATABLE_BIPS - assigned
-          : (ALLOCATABLE_BIPS * market.state.totalSupplyAssets) / totalTvl;
+          ? BIPS_DENOMINATOR - assigned
+          : (BIPS_DENOMINATOR * market.state.totalSupplyAssets) / totalTvl;
       baseWeights.set(marketId, weight);
       assigned += weight;
     }
@@ -119,7 +114,7 @@ export class StaticStrategy implements Strategy {
 
   private computeTargetAmountsAssets(
     markets: MarketV1Data[],
-    marketBudgetAssets: bigint,
+    totalAllocatableAssets: bigint,
     targetWeightsBips: Map<string, bigint>,
   ): Map<string, bigint> {
     const targetAmountsAssets = new Map<string, bigint>();
@@ -132,12 +127,12 @@ export class StaticStrategy implements Strategy {
     for (const market of markets) {
       const marketId = market.id.toLowerCase();
       const weightBips = targetWeightsBips.get(marketId) ?? 0n;
-      const targetAssets = (marketBudgetAssets * weightBips) / marketWeightSum;
+      const targetAssets = (totalAllocatableAssets * weightBips) / marketWeightSum;
       targetAmountsAssets.set(marketId, targetAssets);
       assignedAssets += targetAssets;
     }
 
-    let remainder = marketBudgetAssets - assignedAssets;
+    let remainder = totalAllocatableAssets - assignedAssets;
     if (remainder <= 0n) return targetAmountsAssets;
 
     const recipientMarketIds = markets
@@ -183,5 +178,25 @@ export class StaticStrategy implements Strategy {
 
     const deltaBips = (deltaAssets * BIPS_DENOMINATOR) / totalAllocatableAssets;
     return deltaBips >= MIN_DELTA_BIPS;
+  }
+
+  private boundAllocationsToAvailableIdle(
+    idleAssets: bigint,
+    deallocations: ReallocationAction[],
+    allocations: ReallocationAction[],
+  ): ReallocationAction[] {
+    let remainingIdle = idleAssets + deallocations.reduce((sum, action) => sum + action.assets, 0n);
+    const boundedAllocations: ReallocationAction[] = [];
+
+    for (const allocation of allocations) {
+      if (remainingIdle <= 0n) break;
+      const assets = allocation.assets <= remainingIdle ? allocation.assets : remainingIdle;
+      if (assets > 0n) {
+        boundedAllocations.push({ ...allocation, assets });
+        remainingIdle -= assets;
+      }
+    }
+
+    return boundedAllocations;
   }
 }
