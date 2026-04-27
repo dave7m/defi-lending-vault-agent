@@ -17,7 +17,13 @@ from .dataset import (
 )
 from .ml_dataset import chronological_split_transitions
 from .simulator import MarketDrivenVaultSimulator, load_market_timeline
-from .types import GasModelConfig, KNOWN_MARKET_IDS, RewardConfig, SimulatorState
+from .types import (
+    GasModelConfig,
+    HOURS_PER_YEAR,
+    KNOWN_MARKET_IDS,
+    RewardConfig,
+    SimulatorState,
+)
 
 PolicyFn = Callable[[SimulatorState], Mapping[str, int]]
 
@@ -35,6 +41,7 @@ EVALUATION_SUMMARY_FIELDNAMES = [
     "initial_total_assets",
     "final_total_assets",
     "cumulative_return",
+    "annualized_return",
     "mean_hourly_reward",
     "total_turnover_assets",
     "total_turnover_bips",
@@ -131,6 +138,23 @@ def _compute_max_drawdown(total_assets_path: Sequence[float]) -> float:
     return max_drawdown
 
 
+def _compute_annualized_return(
+    *,
+    initial_total_assets: float,
+    final_total_assets: float,
+    start_timestamp: int,
+    end_timestamp: int,
+) -> float:
+    if initial_total_assets <= 0 or final_total_assets <= 0:
+        return 0.0
+
+    elapsed_hours = max((end_timestamp - start_timestamp) / 3600.0, 0.0)
+    if elapsed_hours <= 0:
+        return 0.0
+
+    return (final_total_assets / initial_total_assets) ** (HOURS_PER_YEAR / elapsed_hours) - 1.0
+
+
 def run_backtest(
     simulator: MarketDrivenVaultSimulator,
     policy_fn: PolicyFn,
@@ -190,6 +214,9 @@ def run_backtest(
 
     final_total_assets = float(simulator.state.total_assets)
     total_assets_path = [float(row["total_assets"]) for row in trajectory]
+    start_timestamp = int(trajectory[0]["timestamp"])
+    end_timestamp = int(trajectory[-1]["timestamp"])
+    initial_total_assets_float = float(initial_total_assets_decimal)
     reward_std = pstdev(rewards) if len(rewards) > 1 else 0.0
     sharpe_like_ratio = 0.0
     if reward_std > 0:
@@ -199,12 +226,18 @@ def run_backtest(
         "policy_name": policy_name,
         "simulator_core": simulator.__class__.__name__,
         "num_steps": len(rewards),
-        "initial_total_assets": float(initial_total_assets_decimal),
+        "initial_total_assets": initial_total_assets_float,
         "final_total_assets": final_total_assets,
         "cumulative_return": (
-            final_total_assets / float(initial_total_assets_decimal) - 1.0
+            final_total_assets / initial_total_assets_float - 1.0
             if initial_total_assets_decimal > 0
             else 0.0
+        ),
+        "annualized_return": _compute_annualized_return(
+            initial_total_assets=initial_total_assets_float,
+            final_total_assets=final_total_assets,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
         ),
         "mean_hourly_reward": mean(rewards) if rewards else 0.0,
         "total_turnover_assets": total_turnover_assets,

@@ -38,6 +38,162 @@ from .transitions import (
 from .types import KNOWN_MARKET_IDS, RewardConfig
 
 
+def train_td3bc_from_market_data(
+    *,
+    dataset_path: str | Path = "python/data/raw/morpho_market_dataset.json",
+    transitions_path: str | Path = "python/data/processed/morpho_market_transitions.json",
+    policy_name: str = "yield_chasing",
+    initial_setup: str = "equal_weight",
+    custom_initial_weights_json: str = "",
+    initial_total_assets: str = "1000000",
+    epochs: int = 100,
+    volatility_penalty_rate: str = "0",
+    volatility_window_steps: int = 24,
+    batch_size: int = 64,
+    eval_every: int = 1,
+    save_best_only: bool = False,
+    seed: int = 7,
+    checkpoint_path: str | Path = "python/data/processed/td3bc_policy.pt",
+    summary_output_path: str | Path = "python/data/processed/evaluation_summary.json",
+    summary_csv_output_path: str | Path = "python/data/processed/evaluation_summary.csv",
+    trajectory_output_path: str | Path = "python/data/processed/test_trajectory.csv",
+    include_ts_external_policies: bool = True,
+) -> dict[str, Any]:
+    ensure_processed_dir()
+    set_deterministic_seed(seed)
+
+    transition_payload = load_or_generate_transition_payload(
+        dataset_path=dataset_path,
+        transitions_path=transitions_path,
+        policy_name=policy_name,
+        initial_setup=initial_setup,
+        initial_total_assets=initial_total_assets,
+        volatility_penalty_rate=volatility_penalty_rate,
+        volatility_window_steps=volatility_window_steps,
+        custom_initial_weights_json=custom_initial_weights_json,
+    )
+    dataset_splits = build_transition_dataset_splits(transition_payload)
+
+    train_states = torch.tensor(dataset_splits.train.states, dtype=torch.float32)
+    train_actions = torch.tensor(dataset_splits.train.actions, dtype=torch.float32)
+    train_rewards = torch.tensor(dataset_splits.train.rewards, dtype=torch.float32).unsqueeze(-1)
+    train_next_states = torch.tensor(dataset_splits.train.next_states, dtype=torch.float32)
+    train_dones = torch.tensor(dataset_splits.train.dones, dtype=torch.float32).unsqueeze(-1)
+
+    val_states = torch.tensor(dataset_splits.validation.states, dtype=torch.float32)
+    val_actions = torch.tensor(dataset_splits.validation.actions, dtype=torch.float32)
+
+    agent = TD3BCAgent(
+        state_dim=train_states.shape[1],
+        action_dim=train_actions.shape[1],
+        device="cpu",
+        gamma=0.99,
+        tau=0.005,
+        policy_noise=0.01,
+        noise_clip=0.02,
+        policy_delay=2,
+        alpha=0.1,
+    )
+
+    best_validation_loss = float("inf")
+    best_checkpoint: dict[str, Any] | None = None
+    final_validation_loss = float("nan")
+    final_training_metrics: dict[str, float] = {}
+
+    for epoch in range(epochs):
+        metrics = train_for_epoch(
+            agent=agent,
+            train_states=train_states,
+            train_actions=train_actions,
+            train_rewards=train_rewards,
+            train_next_states=train_next_states,
+            train_dones=train_dones,
+            batch_size=batch_size,
+        )
+        final_training_metrics = metrics
+        validation_loss = final_validation_loss
+        if should_run_validation(epoch, epochs, eval_every):
+            validation_loss = compute_validation_policy_loss(agent, val_states, val_actions)
+            final_validation_loss = validation_loss
+            if validation_loss < best_validation_loss:
+                best_validation_loss = validation_loss
+                best_checkpoint = {
+                    "actor": copy.deepcopy(agent.actor.state_dict()),
+                    "critic1": copy.deepcopy(agent.critic1.state_dict()),
+                    "critic2": copy.deepcopy(agent.critic2.state_dict()),
+                    "actor_target": copy.deepcopy(agent.actor_target.state_dict()),
+                    "critic1_target": copy.deepcopy(agent.critic1_target.state_dict()),
+                    "critic2_target": copy.deepcopy(agent.critic2_target.state_dict()),
+                }
+
+        if epoch % 25 == 0 or epoch == epochs - 1:
+            print(
+                f"Epoch {epoch:03d} | "
+                f"C1 {metrics['critic1_loss']:.6f} | "
+                f"C2 {metrics['critic2_loss']:.6f} | "
+                f"Actor {metrics['actor_loss']:.6f} | "
+                f"BC {metrics['bc_loss']:.6f} | "
+                f"ValBC {validation_loss:.6f}"
+            )
+
+    if save_best_only and best_checkpoint is not None:
+        agent.load_state_dicts(best_checkpoint)
+
+    checkpoint_path = Path(checkpoint_path)
+    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+    checkpoint_metadata = {
+        "state_dim": train_states.shape[1],
+        "action_dim": train_actions.shape[1],
+        "market_ids": list(KNOWN_MARKET_IDS),
+        "state_schema_version": STATE_SCHEMA_VERSION,
+        "state_feature_names": transition_payload.get("state_feature_names", []),
+        "action_feature_names": transition_payload.get("action_feature_names", []),
+        "train_state_stats": {
+            "mean": dataset_splits.train.state_stats.mean,
+            "std": dataset_splits.train.state_stats.std,
+        },
+        "seed": seed,
+        "volatility_penalty_rate": volatility_penalty_rate,
+        "volatility_window_steps": volatility_window_steps,
+        "batch_size": batch_size,
+        "eval_every": eval_every,
+        "save_best_only": save_best_only,
+        "best_validation_policy_loss": best_validation_loss,
+        "final_validation_policy_loss": final_validation_loss,
+        "final_training_metrics": final_training_metrics,
+        "simulator_core": transition_payload.get("simulator_core", "MarketDrivenVaultSimulator"),
+    }
+    agent.save(str(checkpoint_path), metadata=checkpoint_metadata)
+    print(f"Saved TD3-BC checkpoint to {checkpoint_path}")
+
+    evaluation_results = evaluate_policies(
+        dataset_path=dataset_path,
+        transitions_path=transitions_path,
+        checkpoint_path=checkpoint_path,
+        summary_output_path=summary_output_path,
+        summary_csv_output_path=summary_csv_output_path,
+        trajectory_output_path=trajectory_output_path,
+        initial_total_assets=initial_total_assets,
+        volatility_penalty_rate=volatility_penalty_rate,
+        volatility_window_steps=volatility_window_steps,
+        include_ts_external_policies=include_ts_external_policies,
+    )
+    print(f"Saved evaluation summary to {summary_output_path}")
+    print(f"Saved evaluation summary CSV to {summary_csv_output_path}")
+    print(f"Saved TD3-BC test trajectory to {trajectory_output_path}")
+
+    return {
+        "seed": seed,
+        "checkpoint_path": str(checkpoint_path),
+        "summary_output_path": str(Path(summary_output_path)),
+        "summary_csv_output_path": str(Path(summary_csv_output_path)),
+        "trajectory_output_path": str(Path(trajectory_output_path)),
+        "transitions_path": str(Path(transitions_path)),
+        "training": checkpoint_metadata,
+        "evaluation_results": evaluation_results,
+    }
+
+
 def ensure_processed_dir() -> Path:
     out_dir = PACKAGE_ROOT_PATH / "data" / "processed"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -310,133 +466,61 @@ def parse_args() -> argparse.Namespace:
         help="Where to write the evaluation summary JSON.",
     )
     parser.add_argument(
+        "--summary-csv-output",
+        default="python/data/processed/evaluation_summary.csv",
+        help="Where to write the evaluation summary CSV.",
+    )
+    parser.add_argument(
         "--trajectory-output",
         default="python/data/processed/test_trajectory.csv",
         help="Where to write the TD3-BC held-out trajectory CSV.",
     )
+    parser.add_argument(
+        "--include-ts-external-policies",
+        action="store_true",
+        help="Include TS static and rule-based policies via the canonical runner adapter.",
+    )
+    parser.add_argument(
+        "--exclude-ts-external-policies",
+        action="store_false",
+        dest="include_ts_external_policies",
+        help="Disable TS static and rule-based policies for debugging.",
+    )
+    parser.set_defaults(include_ts_external_policies=True)
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    ensure_processed_dir()
-    set_deterministic_seed(args.seed)
-
-    transition_payload = load_or_generate_transition_payload(
+    result = train_td3bc_from_market_data(
         dataset_path=args.dataset_path,
         transitions_path=args.transitions_path,
         policy_name=args.policy,
         initial_setup=args.initial_setup,
-        initial_total_assets=args.initial_total_assets,
-        volatility_penalty_rate=args.volatility_penalty_rate,
-        volatility_window_steps=args.volatility_window_steps,
         custom_initial_weights_json=args.custom_initial_weights_json,
-    )
-    dataset_splits = build_transition_dataset_splits(transition_payload)
-
-    train_states = torch.tensor(dataset_splits.train.states, dtype=torch.float32)
-    train_actions = torch.tensor(dataset_splits.train.actions, dtype=torch.float32)
-    train_rewards = torch.tensor(dataset_splits.train.rewards, dtype=torch.float32).unsqueeze(-1)
-    train_next_states = torch.tensor(dataset_splits.train.next_states, dtype=torch.float32)
-    train_dones = torch.tensor(dataset_splits.train.dones, dtype=torch.float32).unsqueeze(-1)
-
-    val_states = torch.tensor(dataset_splits.validation.states, dtype=torch.float32)
-    val_actions = torch.tensor(dataset_splits.validation.actions, dtype=torch.float32)
-
-    agent = TD3BCAgent(
-        state_dim=train_states.shape[1],
-        action_dim=train_actions.shape[1],
-        device="cpu",
-        gamma=0.99,
-        tau=0.005,
-        policy_noise=0.01,
-        noise_clip=0.02,
-        policy_delay=2,
-        alpha=0.1,
-    )
-
-    best_validation_loss = float("inf")
-    best_checkpoint: dict[str, Any] | None = None
-    final_validation_loss = float("nan")
-
-    for epoch in range(args.epochs):
-        metrics = train_for_epoch(
-            agent=agent,
-            train_states=train_states,
-            train_actions=train_actions,
-            train_rewards=train_rewards,
-            train_next_states=train_next_states,
-            train_dones=train_dones,
-            batch_size=args.batch_size,
-        )
-        validation_loss = final_validation_loss
-        if should_run_validation(epoch, args.epochs, args.eval_every):
-            validation_loss = compute_validation_policy_loss(agent, val_states, val_actions)
-            final_validation_loss = validation_loss
-            if validation_loss < best_validation_loss:
-                best_validation_loss = validation_loss
-                best_checkpoint = {
-                    "actor": copy.deepcopy(agent.actor.state_dict()),
-                    "critic1": copy.deepcopy(agent.critic1.state_dict()),
-                    "critic2": copy.deepcopy(agent.critic2.state_dict()),
-                    "actor_target": copy.deepcopy(agent.actor_target.state_dict()),
-                    "critic1_target": copy.deepcopy(agent.critic1_target.state_dict()),
-                    "critic2_target": copy.deepcopy(agent.critic2_target.state_dict()),
-                }
-
-        if epoch % 25 == 0 or epoch == args.epochs - 1:
-            print(
-                f"Epoch {epoch:03d} | "
-                f"C1 {metrics['critic1_loss']:.6f} | "
-                f"C2 {metrics['critic2_loss']:.6f} | "
-                f"Actor {metrics['actor_loss']:.6f} | "
-                f"BC {metrics['bc_loss']:.6f} | "
-                f"ValBC {validation_loss:.6f}"
-            )
-
-    if args.save_best_only and best_checkpoint is not None:
-        agent.load_state_dicts(best_checkpoint)
-
-    checkpoint_path = Path(args.checkpoint_path)
-    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
-    agent.save(
-        str(checkpoint_path),
-        metadata={
-            "state_dim": train_states.shape[1],
-            "action_dim": train_actions.shape[1],
-            "market_ids": list(KNOWN_MARKET_IDS),
-            "state_schema_version": STATE_SCHEMA_VERSION,
-            "state_feature_names": transition_payload.get("state_feature_names", []),
-            "action_feature_names": transition_payload.get("action_feature_names", []),
-            "train_state_stats": {
-                "mean": dataset_splits.train.state_stats.mean,
-                "std": dataset_splits.train.state_stats.std,
-            },
-            "seed": args.seed,
-            "volatility_penalty_rate": args.volatility_penalty_rate,
-            "volatility_window_steps": args.volatility_window_steps,
-            "batch_size": args.batch_size,
-            "eval_every": args.eval_every,
-            "save_best_only": args.save_best_only,
-            "best_validation_policy_loss": best_validation_loss,
-            "final_validation_policy_loss": final_validation_loss,
-            "simulator_core": transition_payload.get("simulator_core", "MarketDrivenVaultSimulator"),
-        },
-    )
-    print(f"Saved TD3-BC checkpoint to {checkpoint_path}")
-
-    evaluate_policies(
-        dataset_path=args.dataset_path,
-        transitions_path=args.transitions_path,
-        checkpoint_path=checkpoint_path,
-        summary_output_path=args.summary_output,
-        trajectory_output_path=args.trajectory_output,
         initial_total_assets=args.initial_total_assets,
+        epochs=args.epochs,
         volatility_penalty_rate=args.volatility_penalty_rate,
         volatility_window_steps=args.volatility_window_steps,
+        batch_size=args.batch_size,
+        eval_every=args.eval_every,
+        save_best_only=args.save_best_only,
+        seed=args.seed,
+        checkpoint_path=args.checkpoint_path,
+        summary_output_path=args.summary_output,
+        summary_csv_output_path=args.summary_csv_output,
+        trajectory_output_path=args.trajectory_output,
+        include_ts_external_policies=args.include_ts_external_policies,
     )
-    print(f"Saved evaluation summary to {args.summary_output}")
-    print(f"Saved TD3-BC test trajectory to {args.trajectory_output}")
+    for name, artifact in result["evaluation_results"].items():
+        metrics = artifact.metrics
+        print(
+            f"{name:12s} | final_assets={metrics['final_total_assets']:.4f} | "
+            f"return={metrics['cumulative_return']:.6f} | "
+            f"annualized_return={metrics['annualized_return']:.6f} | "
+            f"mean_reward={metrics['mean_hourly_reward']:.6f} | "
+            f"reallocations={metrics['number_of_reallocations']}"
+        )
 
 
 if __name__ == "__main__":

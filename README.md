@@ -171,6 +171,24 @@ Then run the bot (repo root):
 pnpm reallocate
 ```
 
+### 6.4 Offline TD3-BC evaluation
+
+Single-seed training/evaluation:
+
+```bash
+python -m python.training.train_td3bc_from_market_data
+```
+
+Multi-seed report workflow:
+
+```bash
+python -m python.training.train_td3bc_multi_seed --seeds 1,2,3,4,5
+```
+
+The multi-seed workflow writes per-seed checkpoints/evaluation outputs and aggregate
+JSON/CSV summaries under `python/data/processed/td3bc_multi_seed/`. See
+`python/README.md` for the artifact layout and options.
+
 ---
 
 ## Repo layout (relevant parts)
@@ -242,7 +260,6 @@ The client enforces sanity checks (market IDs must exist in the vault, weights m
 ## Disclaimer
 
 This repository submits real transactions if pointed at mainnet RPC endpoints. It is research tooling and can lose funds via gas, misconfiguration, or strategy errors. Use dedicated wallets and small budgets for testing.
-
 
 
 

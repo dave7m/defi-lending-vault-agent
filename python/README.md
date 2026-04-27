@@ -35,6 +35,52 @@ python -m python.training.train_td3bc_from_market_data
 python -m python.training.evaluation
 ```
 
+For report-ready robustness checks across several deterministic seeds, run:
+
+```bash
+python -m python.training.train_td3bc_multi_seed --seeds 1,2,3,4,5
+```
+
+The multi-seed command reuses the same market-driven TD3-BC training and held-out
+evaluation pipeline as the single-seed command. It trains one checkpoint per seed,
+evaluates each checkpoint against the current policy set, then aggregates the
+TD3-BC metrics across seeds.
+
+Default multi-seed outputs are written under:
+
+- `python/data/processed/td3bc_multi_seed/shared/morpho_market_transitions.json`
+- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/checkpoints/td3bc_policy.pt`
+- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.json`
+- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.csv`
+- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/test_trajectory.csv`
+- `python/data/processed/td3bc_multi_seed/aggregate/multi_seed_summary.json`
+- `python/data/processed/td3bc_multi_seed/aggregate/multi_seed_summary.csv`
+
+The aggregate JSON contains per-seed artifact paths, TD3-BC evaluation metrics,
+validation losses, training metadata, and mean/std/min/max statistics for final
+assets, cumulative return, annualized return, gas, turnover, reallocation count,
+drawdown, Sharpe-like ratio, and validation loss. The aggregate CSV mirrors the
+same report-facing fields with one row per seed plus aggregate rows.
+
+Useful options:
+
+```bash
+python -m python.training.train_td3bc_multi_seed \
+  --seeds 7,11,19 \
+  --epochs 100 \
+  --output-dir python/data/processed/td3bc_multi_seed_report
+```
+
+For quick local validation without launching TS-backed baseline adapters:
+
+```bash
+python -m python.training.train_td3bc_multi_seed \
+  --seeds 1 \
+  --epochs 1 \
+  --exclude-ts-external-policies \
+  --output-dir /tmp/td3bc_multi_seed_smoke
+```
+
 By default, `python.training.evaluation` now includes:
 
 - the TD3-BC policy
@@ -57,6 +103,7 @@ Expected artifacts:
 - `python/data/processed/morpho_market_transitions.json`
 - `python/data/processed/td3bc_policy.pt`
 - `python/data/processed/evaluation_summary.json`
+- `python/data/processed/evaluation_summary.csv`
 - `python/data/processed/test_trajectory.csv`
 
 The older snapshot-based training path is not the main workflow and should not be used for the RL pipeline above.

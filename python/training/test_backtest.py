@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -21,6 +22,11 @@ try:
     )
     from training.external_policies import build_external_baseline_policies
     from training.ml_dataset import build_transition_dataset_splits
+    from training.train_td3bc_multi_seed import (
+        build_aggregate_statistics,
+        parse_seed_list,
+        run_td3bc_multi_seed,
+    )
     from training.policies import build_baseline_policies, load_td3bc_policy
     from training.td3bc import TD3BCAgent
     from training.train_td3bc_from_market_data import load_or_generate_transition_payload
@@ -177,6 +183,7 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "cumulative_return",
                     "final_total_assets",
                     "mean_hourly_reward",
+                    "annualized_return",
                     "total_turnover_assets",
                     "number_of_reallocations",
                     "total_gas_cost",
@@ -294,6 +301,7 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "initial_total_assets": 1000.0,
                     "final_total_assets": 1010.0,
                     "cumulative_return": 0.01,
+                    "annualized_return": 0.12,
                     "mean_hourly_reward": 0.2,
                     "total_turnover_assets": 50.0,
                     "total_turnover_bips": 500,
@@ -308,6 +316,7 @@ class BacktestEvaluationTest(unittest.TestCase):
                     "initial_total_assets": 1000.0,
                     "final_total_assets": 1008.0,
                     "cumulative_return": 0.008,
+                    "annualized_return": 0.1,
                     "mean_hourly_reward": 0.18,
                     "total_turnover_assets": 40.0,
                     "total_turnover_bips": 400,
@@ -329,7 +338,110 @@ class BacktestEvaluationTest(unittest.TestCase):
             self.assertEqual(rows[0]["policy_name"], "equal_weight")
             self.assertEqual(rows[1]["policy_name"], "ts_static_equal")
             self.assertIn("final_total_assets", reader.fieldnames)
+            self.assertIn("annualized_return", reader.fieldnames)
             self.assertIn("sharpe_like_ratio", reader.fieldnames)
+
+    def test_multi_seed_helpers_parse_seeds_and_compute_aggregate_statistics(self) -> None:
+        self.assertEqual(parse_seed_list("1, 2,3"), [1, 2, 3])
+
+        stats = build_aggregate_statistics(
+            [
+                {
+                    "final_total_assets": 100.0,
+                    "cumulative_return": 0.01,
+                    "annualized_return": 0.10,
+                    "total_gas_cost": 1.0,
+                    "total_turnover_assets": 10.0,
+                    "total_turnover_bips": 100,
+                    "number_of_reallocations": 2,
+                    "max_drawdown": 0.0,
+                    "sharpe_like_ratio": 1.0,
+                    "best_validation_policy_loss": 0.2,
+                    "final_validation_policy_loss": 0.3,
+                },
+                {
+                    "final_total_assets": 104.0,
+                    "cumulative_return": 0.02,
+                    "annualized_return": 0.20,
+                    "total_gas_cost": 3.0,
+                    "total_turnover_assets": 14.0,
+                    "total_turnover_bips": 140,
+                    "number_of_reallocations": 4,
+                    "max_drawdown": 0.01,
+                    "sharpe_like_ratio": 2.0,
+                    "best_validation_policy_loss": 0.1,
+                    "final_validation_policy_loss": 0.4,
+                },
+            ]
+        )
+
+        self.assertEqual(stats["final_total_assets"]["mean"], 102.0)
+        self.assertEqual(stats["final_total_assets"]["min"], 100.0)
+        self.assertEqual(stats["final_total_assets"]["max"], 104.0)
+        self.assertEqual(stats["number_of_reallocations"]["mean"], 3.0)
+
+    def test_multi_seed_runner_writes_aggregate_artifacts_with_stable_layout(self) -> None:
+        class FakeArtifact:
+            def __init__(self, seed: int) -> None:
+                self.metrics = {
+                    "policy_name": "td3_bc",
+                    "num_steps": 2,
+                    "initial_total_assets": 1000.0,
+                    "final_total_assets": 1000.0 + seed,
+                    "cumulative_return": seed / 1000.0,
+                    "annualized_return": seed / 100.0,
+                    "mean_hourly_reward": 1.0,
+                    "total_turnover_assets": float(seed * 10),
+                    "total_turnover_bips": seed * 100,
+                    "number_of_reallocations": seed,
+                    "total_gas_cost": seed / 10.0,
+                    "max_drawdown": seed / 10000.0,
+                    "sharpe_like_ratio": float(seed),
+                }
+
+        def fake_train(**kwargs):
+            seed = int(kwargs["seed"])
+            return {
+                "training": {
+                    "best_validation_policy_loss": seed / 100.0,
+                    "final_validation_policy_loss": seed / 50.0,
+                    "final_training_metrics": {"actor_loss": 1.0},
+                    "save_best_only": False,
+                },
+                "evaluation_results": {"td3_bc": FakeArtifact(seed)},
+            }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch("training.train_td3bc_multi_seed.train_td3bc_from_market_data", fake_train):
+                result = run_td3bc_multi_seed(
+                    seeds=[1, 2],
+                    output_dir=tmpdir,
+                    dataset_path=self.dataset_path,
+                    epochs=1,
+                    include_ts_external_policies=False,
+                )
+
+            aggregate_json_path = Path(result["aggregate_json_path"])
+            aggregate_csv_path = Path(result["aggregate_csv_path"])
+
+            self.assertTrue(aggregate_json_path.exists())
+            self.assertTrue(aggregate_csv_path.exists())
+            self.assertEqual(
+                aggregate_json_path,
+                Path(tmpdir) / "aggregate" / "multi_seed_summary.json",
+            )
+
+            payload = result["payload"]
+            self.assertEqual(payload["metadata"]["seeds"], [1, 2])
+            self.assertIn("1", payload["per_seed"])
+            self.assertEqual(
+                payload["td3_bc_aggregate_statistics"]["final_total_assets"]["mean"],
+                1001.5,
+            )
+
+            with aggregate_csv_path.open("r", encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual([row["row_type"] for row in rows], ["seed", "seed", "mean", "std", "min", "max"])
 
 
 if __name__ == "__main__":

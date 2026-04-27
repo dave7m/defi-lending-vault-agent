@@ -241,6 +241,7 @@ def main() -> None:
         print(
             f"{name:12s} | final_assets={metrics['final_total_assets']:.4f} | "
             f"return={metrics['cumulative_return']:.6f} | "
+            f"annualized_return={metrics['annualized_return']:.6f} | "
             f"mean_reward={metrics['mean_hourly_reward']:.6f} | "
             f"reallocations={metrics['number_of_reallocations']}"
         )
