@@ -157,6 +157,35 @@ Generated plots include:
 - `reward_curves_by_strategy.png`
 - `utility_summary.png`
 
+Run a held-out rolling-window robustness check for start-date sensitivity:
+
+```bash
+python -m python.training.rolling_window_evaluation
+```
+
+The rolling-window check uses only the held-out test period from the existing
+chronological split. It evaluates complete 7-day windows stepped forward by
+1 day, resets every strategy to the same idle initial allocation with
+`1000000000000` raw USDC base units, and reuses the already trained TD3-BC
+checkpoint without retraining per window. Because windows overlap, the outputs
+are descriptive robustness diagnostics, not independent statistical samples.
+By default the policy set is the same report-facing set as canonical evaluation;
+Python-native `equal_weight` is only included when explicitly requested with
+`--policies`.
+
+Rolling-window outputs are written under `python/data/processed/rolling_windows/`:
+
+- `rolling_window_results.csv`
+- `rolling_window_summary.csv`
+- `rolling_window_td3bc_vs_ts_rule_apy.csv`
+- `rolling_window_metadata.json`
+- `rolling_7d_cumulative_return_by_strategy.png`
+- `rolling_7d_annualized_return_by_strategy.png`
+- `rolling_7d_td3bc_minus_apy_return_difference.png`
+- `rolling_7d_return_boxplot_by_strategy.png`
+- `rolling_7d_reallocation_count_by_strategy.png`
+- `rolling_7d_liquidity_constrained_steps_by_strategy.png`
+
 The shared Python simulator and reporting pipeline remain authoritative. TS-backed
 baselines still preserve their own ranking/weighting, rebalance-threshold, and
 min-delta semantics, but no longer impose a strategy-level idle reserve or

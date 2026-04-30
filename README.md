@@ -202,6 +202,18 @@ Generate report figures with:
 python -m python.training.plot_evaluation_results
 ```
 
+Run the held-out rolling 7-day start-date robustness check with:
+
+```bash
+python -m python.training.rolling_window_evaluation
+```
+
+This writes CSV summaries and figures under
+`python/data/processed/rolling_windows/`. The check uses only the held-out test
+period, applies the same trained TD3-BC checkpoint to each overlapping 7-day
+window, resets each policy to the same idle initial state, and should be
+interpreted descriptively because the windows overlap.
+
 Offline evaluation uses simulator-side rebalance materiality filtering
 (`--rebalance-materiality-bips`, default `10`). `number_of_reallocations` now
 means materially executed reallocations; exact target/current mismatches remain

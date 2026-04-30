@@ -1,0 +1,43 @@
+{
+  "chain_id": 8453,
+  "window": {
+    "start_timestamp": 1767225600,
+    "end_timestamp": 1776815999,
+    "interval": "HOUR"
+  },
+  "dataset_path": "python/data/raw/morpho_market_dataset.json",
+  "checkpoint_path": "python/data/processed/td3bc_policy.pt",
+  "transitions_path": "python/data/processed/morpho_market_transitions.json",
+  "initial_total_assets": "1000000000000",
+  "simulator_core": "MarketDrivenVaultSimulator",
+  "policy_set": [
+    "td3_bc",
+    "no_op",
+    "ts_static_equal",
+    "ts_static_tvl",
+    "ts_rule_apy",
+    "ts_rule_apy_tvl"
+  ],
+  "external_policy_mode": "enabled",
+  "policy_filter": null,
+  "reward_config": {
+    "volatility_penalty_rate": "0",
+    "volatility_window_steps": 24,
+    "rebalance_materiality_bips": 10
+  },
+  "test_window": {
+    "start_timestamp": 1775372400,
+    "end_timestamp": 1776812400,
+    "start_iso": "2026-04-05T07:00:00+00:00",
+    "end_iso": "2026-04-21T23:00:00+00:00",
+    "num_transitions": 400
+  },
+  "rolling_window": {
+    "window_days": 7,
+    "step_days": 1,
+    "window_transitions": 168,
+    "step_transitions": 24,
+    "num_windows": 10
+  },
+  "interpretation_note": "Rolling windows overlap and are intended as a descriptive start-date sensitivity check, not as independent statistical samples. TD3-BC is not retrained per window; the same checkpoint is replayed on every held-out window."
+}

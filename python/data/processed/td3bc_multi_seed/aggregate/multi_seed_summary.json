@@ -1,0 +1,447 @@
+{
+  "metadata": {
+    "dataset_path": "python/data/raw/morpho_market_dataset.json",
+    "transitions_path": "python/data/processed/td3bc_multi_seed/shared/morpho_market_transitions.json",
+    "output_dir": "python/data/processed/td3bc_multi_seed",
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "policy_name": "yield_chasing",
+    "initial_setup": "equal_weight",
+    "initial_total_assets": "1000000000000",
+    "epochs": 100,
+    "batch_size": 64,
+    "eval_every": 1,
+    "save_best_only": true,
+    "volatility_penalty_rate": "0",
+    "volatility_window_steps": 24,
+    "rebalance_materiality_bips": 10,
+    "include_ts_external_policies": true
+  },
+  "per_seed": {
+    "1": {
+      "artifacts": {
+        "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/checkpoints/td3bc_policy.pt",
+        "evaluation_summary_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.json",
+        "evaluation_summary_csv_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.csv",
+        "trajectory_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/trajectories"
+      },
+      "td3_bc_metrics": {
+        "policy_name": "td3_bc",
+        "simulator_core": "MarketDrivenVaultSimulator",
+        "num_steps": 400,
+        "initial_total_assets": 1000000000000.0,
+        "final_total_assets": 1002692315022.457,
+        "cumulative_return": 0.002692315022456926,
+        "annualized_return": 0.060650574551119885,
+        "mean_hourly_reward": 6730787.556142444,
+        "total_turnover_assets": 34225455969967.605,
+        "total_turnover_bips": 341474,
+        "number_of_reallocations": 232,
+        "material_reallocation_steps": 232,
+        "target_change_steps": 400,
+        "zero_turnover_rebalance_steps": 168,
+        "number_of_liquidity_constrained_steps": 12,
+        "total_constrained_deallocation_assets": 1800184415614.5776,
+        "total_gas_cost": 0.0004177189094999987,
+        "max_drawdown": 0.0,
+        "sharpe_like_ratio": 5.142201106412736
+      },
+      "training": {
+        "best_validation_policy_loss": 0.0007341098389588296,
+        "final_validation_policy_loss": 0.0007647500606253743,
+        "final_training_metrics": {
+          "critic1_loss": 15246012728388.268,
+          "critic2_loss": 20054211349708.8,
+          "actor_loss": -0.09179173062245051,
+          "bc_loss": 0.0008208271354912237,
+          "lambda_coef": 1.5442012468724896e-08
+        },
+        "save_best_only": true
+      }
+    },
+    "2": {
+      "artifacts": {
+        "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/checkpoints/td3bc_policy.pt",
+        "evaluation_summary_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/evaluation_summary.json",
+        "evaluation_summary_csv_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/evaluation_summary.csv",
+        "trajectory_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/trajectories"
+      },
+      "td3_bc_metrics": {
+        "policy_name": "td3_bc",
+        "simulator_core": "MarketDrivenVaultSimulator",
+        "num_steps": 400,
+        "initial_total_assets": 1000000000000.0,
+        "final_total_assets": 1002690402400.5323,
+        "cumulative_return": 0.00269040240053231,
+        "annualized_return": 0.06060626786862944,
+        "mean_hourly_reward": 6726006.001330968,
+        "total_turnover_assets": 41332263386535.0,
+        "total_turnover_bips": 412382,
+        "number_of_reallocations": 178,
+        "material_reallocation_steps": 178,
+        "target_change_steps": 400,
+        "zero_turnover_rebalance_steps": 222,
+        "number_of_liquidity_constrained_steps": 12,
+        "total_constrained_deallocation_assets": 1491960482380.5642,
+        "total_gas_cost": 0.0003207035324999992,
+        "max_drawdown": 0.0,
+        "sharpe_like_ratio": 5.14867395412249
+      },
+      "training": {
+        "best_validation_policy_loss": 0.0004477837064769119,
+        "final_validation_policy_loss": 0.0009648182312957942,
+        "final_training_metrics": {
+          "critic1_loss": 18623207623884.8,
+          "critic2_loss": 13613386851942.4,
+          "actor_loss": -0.09605659494797389,
+          "bc_loss": 0.00039434078735212097,
+          "lambda_coef": 1.561984704541904e-08
+        },
+        "save_best_only": true
+      }
+    },
+    "3": {
+      "artifacts": {
+        "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/checkpoints/td3bc_policy.pt",
+        "evaluation_summary_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/evaluation_summary.json",
+        "evaluation_summary_csv_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/evaluation_summary.csv",
+        "trajectory_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/trajectories"
+      },
+      "td3_bc_metrics": {
+        "policy_name": "td3_bc",
+        "simulator_core": "MarketDrivenVaultSimulator",
+        "num_steps": 400,
+        "initial_total_assets": 1000000000000.0,
+        "final_total_assets": 1002693589544.0316,
+        "cumulative_return": 0.0026935895440316493,
+        "annualized_return": 0.0606801003542885,
+        "mean_hourly_reward": 6733973.860078897,
+        "total_turnover_assets": 40213454275549.57,
+        "total_turnover_bips": 401206,
+        "number_of_reallocations": 137,
+        "material_reallocation_steps": 137,
+        "target_change_steps": 400,
+        "zero_turnover_rebalance_steps": 263,
+        "number_of_liquidity_constrained_steps": 14,
+        "total_constrained_deallocation_assets": 3086774824356.468,
+        "total_gas_cost": 0.0002470385324999995,
+        "max_drawdown": 0.0,
+        "sharpe_like_ratio": 5.202737062935809
+      },
+      "training": {
+        "best_validation_policy_loss": 0.00036839209496974945,
+        "final_validation_policy_loss": 0.000438207556726411,
+        "final_training_metrics": {
+          "critic1_loss": 17851525592951.465,
+          "critic2_loss": 18519449106295.465,
+          "actor_loss": -0.09689945528904596,
+          "bc_loss": 0.00031005445028616424,
+          "lambda_coef": 1.5281156606761215e-08
+        },
+        "save_best_only": true
+      }
+    },
+    "4": {
+      "artifacts": {
+        "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/checkpoints/td3bc_policy.pt",
+        "evaluation_summary_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/evaluation_summary.json",
+        "evaluation_summary_csv_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/evaluation_summary.csv",
+        "trajectory_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/trajectories"
+      },
+      "td3_bc_metrics": {
+        "policy_name": "td3_bc",
+        "simulator_core": "MarketDrivenVaultSimulator",
+        "num_steps": 400,
+        "initial_total_assets": 1000000000000.0,
+        "final_total_assets": 1002689958352.6575,
+        "cumulative_return": 0.0026899583526573956,
+        "annualized_return": 0.06059598156754009,
+        "mean_hourly_reward": 6724895.881643809,
+        "total_turnover_assets": 50502030991119.3,
+        "total_turnover_bips": 503866,
+        "number_of_reallocations": 131,
+        "material_reallocation_steps": 131,
+        "target_change_steps": 400,
+        "zero_turnover_rebalance_steps": 269,
+        "number_of_liquidity_constrained_steps": 18,
+        "total_constrained_deallocation_assets": 3679139443627.201,
+        "total_gas_cost": 0.00023619353249999955,
+        "max_drawdown": 0.0,
+        "sharpe_like_ratio": 5.165670350401446
+      },
+      "training": {
+        "best_validation_policy_loss": 0.0007275193347595632,
+        "final_validation_policy_loss": 0.0009057886782102287,
+        "final_training_metrics": {
+          "critic1_loss": 17315841039837.867,
+          "critic2_loss": 17442904508552.533,
+          "actor_loss": -0.09452147086461385,
+          "bc_loss": 0.0005478531448413075,
+          "lambda_coef": 1.4629038543508462e-08
+        },
+        "save_best_only": true
+      }
+    },
+    "5": {
+      "artifacts": {
+        "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/checkpoints/td3bc_policy.pt",
+        "evaluation_summary_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/evaluation_summary.json",
+        "evaluation_summary_csv_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/evaluation_summary.csv",
+        "trajectory_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/trajectories"
+      },
+      "td3_bc_metrics": {
+        "policy_name": "td3_bc",
+        "simulator_core": "MarketDrivenVaultSimulator",
+        "num_steps": 400,
+        "initial_total_assets": 1000000000000.0,
+        "final_total_assets": 1002695663592.2772,
+        "cumulative_return": 0.002695663592277242,
+        "annualized_return": 0.06072814981742147,
+        "mean_hourly_reward": 6739158.980692988,
+        "total_turnover_assets": 41076320107046.05,
+        "total_turnover_bips": 409819,
+        "number_of_reallocations": 164,
+        "material_reallocation_steps": 164,
+        "target_change_steps": 400,
+        "zero_turnover_rebalance_steps": 236,
+        "number_of_liquidity_constrained_steps": 14,
+        "total_constrained_deallocation_assets": 3719063488996.718,
+        "total_gas_cost": 0.00029566853249999924,
+        "max_drawdown": 0.0,
+        "sharpe_like_ratio": 5.1714902168173555
+      },
+      "training": {
+        "best_validation_policy_loss": 0.00033707908005453646,
+        "final_validation_policy_loss": 0.0004951009177602828,
+        "final_training_metrics": {
+          "critic1_loss": 17650332414771.2,
+          "critic2_loss": 19159074174839.465,
+          "actor_loss": -0.09134707277019818,
+          "bc_loss": 0.0008652927670482313,
+          "lambda_coef": 1.492450039108917e-08
+        },
+        "save_best_only": true
+      }
+    }
+  },
+  "td3_bc_per_seed_rows": [
+    {
+      "seed": 1,
+      "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/checkpoints/td3bc_policy.pt",
+      "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.json",
+      "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.csv",
+      "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/trajectories",
+      "final_total_assets": 1002692315022.457,
+      "cumulative_return": 0.002692315022456926,
+      "annualized_return": 0.060650574551119885,
+      "total_gas_cost": 0.0004177189094999987,
+      "total_turnover_assets": 34225455969967.605,
+      "total_turnover_bips": 341474,
+      "number_of_reallocations": 232,
+      "material_reallocation_steps": 232,
+      "target_change_steps": 400,
+      "zero_turnover_rebalance_steps": 168,
+      "number_of_liquidity_constrained_steps": 12,
+      "total_constrained_deallocation_assets": 1800184415614.5776,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 5.142201106412736,
+      "best_validation_policy_loss": 0.0007341098389588296,
+      "final_validation_policy_loss": 0.0007647500606253743
+    },
+    {
+      "seed": 2,
+      "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/checkpoints/td3bc_policy.pt",
+      "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/evaluation_summary.json",
+      "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/evaluation_summary.csv",
+      "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/trajectories",
+      "final_total_assets": 1002690402400.5323,
+      "cumulative_return": 0.00269040240053231,
+      "annualized_return": 0.06060626786862944,
+      "total_gas_cost": 0.0003207035324999992,
+      "total_turnover_assets": 41332263386535.0,
+      "total_turnover_bips": 412382,
+      "number_of_reallocations": 178,
+      "material_reallocation_steps": 178,
+      "target_change_steps": 400,
+      "zero_turnover_rebalance_steps": 222,
+      "number_of_liquidity_constrained_steps": 12,
+      "total_constrained_deallocation_assets": 1491960482380.5642,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 5.14867395412249,
+      "best_validation_policy_loss": 0.0004477837064769119,
+      "final_validation_policy_loss": 0.0009648182312957942
+    },
+    {
+      "seed": 3,
+      "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/checkpoints/td3bc_policy.pt",
+      "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/evaluation_summary.json",
+      "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/evaluation_summary.csv",
+      "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/trajectories",
+      "final_total_assets": 1002693589544.0316,
+      "cumulative_return": 0.0026935895440316493,
+      "annualized_return": 0.0606801003542885,
+      "total_gas_cost": 0.0002470385324999995,
+      "total_turnover_assets": 40213454275549.57,
+      "total_turnover_bips": 401206,
+      "number_of_reallocations": 137,
+      "material_reallocation_steps": 137,
+      "target_change_steps": 400,
+      "zero_turnover_rebalance_steps": 263,
+      "number_of_liquidity_constrained_steps": 14,
+      "total_constrained_deallocation_assets": 3086774824356.468,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 5.202737062935809,
+      "best_validation_policy_loss": 0.00036839209496974945,
+      "final_validation_policy_loss": 0.000438207556726411
+    },
+    {
+      "seed": 4,
+      "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/checkpoints/td3bc_policy.pt",
+      "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/evaluation_summary.json",
+      "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/evaluation_summary.csv",
+      "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/trajectories",
+      "final_total_assets": 1002689958352.6575,
+      "cumulative_return": 0.0026899583526573956,
+      "annualized_return": 0.06059598156754009,
+      "total_gas_cost": 0.00023619353249999955,
+      "total_turnover_assets": 50502030991119.3,
+      "total_turnover_bips": 503866,
+      "number_of_reallocations": 131,
+      "material_reallocation_steps": 131,
+      "target_change_steps": 400,
+      "zero_turnover_rebalance_steps": 269,
+      "number_of_liquidity_constrained_steps": 18,
+      "total_constrained_deallocation_assets": 3679139443627.201,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 5.165670350401446,
+      "best_validation_policy_loss": 0.0007275193347595632,
+      "final_validation_policy_loss": 0.0009057886782102287
+    },
+    {
+      "seed": 5,
+      "checkpoint_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/checkpoints/td3bc_policy.pt",
+      "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/evaluation_summary.json",
+      "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/evaluation_summary.csv",
+      "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/trajectories",
+      "final_total_assets": 1002695663592.2772,
+      "cumulative_return": 0.002695663592277242,
+      "annualized_return": 0.06072814981742147,
+      "total_gas_cost": 0.00029566853249999924,
+      "total_turnover_assets": 41076320107046.05,
+      "total_turnover_bips": 409819,
+      "number_of_reallocations": 164,
+      "material_reallocation_steps": 164,
+      "target_change_steps": 400,
+      "zero_turnover_rebalance_steps": 236,
+      "number_of_liquidity_constrained_steps": 14,
+      "total_constrained_deallocation_assets": 3719063488996.718,
+      "max_drawdown": 0.0,
+      "sharpe_like_ratio": 5.1714902168173555,
+      "best_validation_policy_loss": 0.00033707908005453646,
+      "final_validation_policy_loss": 0.0004951009177602828
+    }
+  ],
+  "td3_bc_aggregate_statistics": {
+    "final_total_assets": {
+      "mean": 1002692385782.3911,
+      "std": 2098776.091646574,
+      "min": 1002689958352.6575,
+      "max": 1002695663592.2772
+    },
+    "cumulative_return": {
+      "mean": 0.0026923857823911044,
+      "std": 2.098776091682093e-06,
+      "min": 0.0026899583526573956,
+      "max": 0.002695663592277242
+    },
+    "annualized_return": {
+      "mean": 0.060652214831799875,
+      "std": 4.862040386591072e-05,
+      "min": 0.06059598156754009,
+      "max": 0.06072814981742147
+    },
+    "total_gas_cost": {
+      "mean": 0.00030346460789999925,
+      "std": 6.499431408612528e-05,
+      "min": 0.00023619353249999955,
+      "max": 0.0004177189094999987
+    },
+    "total_turnover_assets": {
+      "mean": 41469904946043.5,
+      "std": 5211791714427.599,
+      "min": 34225455969967.605,
+      "max": 50502030991119.3
+    },
+    "total_turnover_bips": {
+      "mean": 413749.4,
+      "std": 51998.826431372465,
+      "min": 341474.0,
+      "max": 503866.0
+    },
+    "number_of_reallocations": {
+      "mean": 168.4,
+      "std": 36.16960049544368,
+      "min": 131.0,
+      "max": 232.0
+    },
+    "material_reallocation_steps": {
+      "mean": 168.4,
+      "std": 36.16960049544368,
+      "min": 131.0,
+      "max": 232.0
+    },
+    "target_change_steps": {
+      "mean": 400.0,
+      "std": 0.0,
+      "min": 400.0,
+      "max": 400.0
+    },
+    "zero_turnover_rebalance_steps": {
+      "mean": 231.6,
+      "std": 36.16960049544368,
+      "min": 168.0,
+      "max": 269.0
+    },
+    "number_of_liquidity_constrained_steps": {
+      "mean": 14.0,
+      "std": 2.1908902300206643,
+      "min": 12.0,
+      "max": 18.0
+    },
+    "total_constrained_deallocation_assets": {
+      "mean": 2755424530995.1055,
+      "std": 938132973333.9156,
+      "min": 1491960482380.5642,
+      "max": 3719063488996.718
+    },
+    "max_drawdown": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "sharpe_like_ratio": {
+      "mean": 5.166154538137968,
+      "std": 0.021195861550104854,
+      "min": 5.142201106412736,
+      "max": 5.202737062935809
+    },
+    "best_validation_policy_loss": {
+      "mean": 0.0005229768110439181,
+      "std": 0.00017350688936733355,
+      "min": 0.00033707908005453646,
+      "max": 0.0007341098389588296
+    },
+    "final_validation_policy_loss": {
+      "mean": 0.0007137330889236182,
+      "std": 0.00021271867555908164,
+      "min": 0.000438207556726411,
+      "max": 0.0009648182312957942
+    }
+  }
+}
