@@ -6,7 +6,6 @@ import argparse
 import logging
 import os
 import sys
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +28,12 @@ from .backtest import (
 from .external_policies import build_external_baseline_policies
 from .policies import TD3BCPolicyAdapter, build_baseline_policies, load_td3bc_policy
 from .policy_runtime import normalize_market_id
-from .types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS, RewardConfig
+from .types import (
+    DEFAULT_FLAT_REBALANCE_COST_ASSETS,
+    DEFAULT_INITIAL_TOTAL_ASSETS,
+    KNOWN_MARKET_IDS,
+    RewardConfig,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -117,7 +121,6 @@ def evaluate_policies(
     summary_csv_output_path: str | Path = "python/data/processed/evaluation_summary.csv",
     trajectory_output_path: str | Path | None = None,
     initial_total_assets: str = DEFAULT_INITIAL_TOTAL_ASSETS,
-    volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
     rebalance_materiality_bips: int = 10,
     include_ts_external_policies: bool = True,
@@ -134,7 +137,6 @@ def evaluate_policies(
         include_ts_external_policies=include_ts_external_policies,
     )
     reward_config = RewardConfig(
-        volatility_penalty_rate=Decimal(volatility_penalty_rate),
         volatility_window_steps=volatility_window_steps,
         rebalance_materiality_bips=rebalance_materiality_bips,
     )
@@ -176,9 +178,13 @@ def evaluate_policies(
         **window_metadata,
         "checkpoint_path": str(Path(checkpoint_path)),
         "reward_config": {
-            "volatility_penalty_rate": volatility_penalty_rate,
-            "volatility_window_steps": volatility_window_steps,
             "rebalance_materiality_bips": rebalance_materiality_bips,
+        },
+        "diagnostic_config": {
+            "volatility_window_steps": volatility_window_steps,
+        },
+        "gas_model": {
+            "flat_rebalance_cost_assets": str(DEFAULT_FLAT_REBALANCE_COST_ASSETS),
         },
         "external_policy_mode": "enabled" if include_ts_external_policies else "disabled",
         "trajectory_paths": trajectory_paths,
@@ -233,15 +239,10 @@ def parse_args() -> argparse.Namespace:
         help="Initial simulated vault asset balance in raw asset base units.",
     )
     parser.add_argument(
-        "--volatility-penalty-rate",
-        default="0",
-        help="Decimal coefficient for simulator volatility penalty: lambda_vol * sigma_t.",
-    )
-    parser.add_argument(
         "--volatility-window-steps",
         type=int,
         default=24,
-        help="Episode-local rolling window length used to compute volatility sigma_t.",
+        help="Episode-local rolling window length used for volatility diagnostics.",
     )
     parser.add_argument(
         "--rebalance-materiality-bips",
@@ -281,7 +282,6 @@ def main() -> None:
         summary_csv_output_path=args.summary_csv_output,
         trajectory_output_path=args.trajectory_output,
         initial_total_assets=args.initial_total_assets,
-        volatility_penalty_rate=args.volatility_penalty_rate,
         volatility_window_steps=args.volatility_window_steps,
         rebalance_materiality_bips=args.rebalance_materiality_bips,
         include_ts_external_policies=args.include_ts_external_policies,

@@ -25,8 +25,9 @@ The canonical offline pipeline is market-driven and uses:
 - TD3-BC minibatch training on those transitions
 - held-out evaluation on the same simulator core
 - gas price as part of the learned policy state vector
-- optional volatility penalty in simulator reward, based on the rolling standard deviation of the portfolio instantaneous yield proxy over an episode-local window
-- simulator-side rebalance materiality filtering before gas, turnover execution, and reallocation counts are applied
+- rolling volatility diagnostics based on the portfolio instantaneous yield proxy
+- simulator-side rebalance materiality filtering before flat gas cost, turnover execution, and reallocation counts are applied
+- flat transaction cost of `10000` raw USDC units (`0.01` USDC) per materially executed rebalance; no cost is charged for execution no-ops
 - liquidity-constrained deallocation execution, where available liquidity is `max(total_supply_assets - total_borrow_assets, 0)`
 - raw token base units for simulator accounting; the default initial balance is `1000000000000`, representing `1,000,000` USDC at 6 decimals
 
@@ -192,7 +193,7 @@ min-delta semantics, but no longer impose a strategy-level idle reserve or
 vault-cap clamp.
 TS-backed baseline evaluation now uses a persistent TS worker over stdin/stdout for performance; canonical input/output semantics are unchanged.
 Transition datasets and learned-policy checkpoints now carry an explicit gas-aware state schema version. Regenerate cached transitions or checkpoints if they predate the current state layout.
-When enabled through the Python training/evaluation entrypoints, the simulator volatility penalty is `lambda_vol * sigma_t`, where `sigma_t` is the rolling standard deviation of `r_t = sum_i(w_i,t * supply_apy_i,t)` over the configured episode-local window. The default window length is `24` steps.
+The simulator exports rolling volatility diagnostics from `r_t = sum_i(w_i,t * supply_apy_i,t)` over the configured episode-local window. These diagnostics do not affect reward.
 
 Reallocation metrics use simulator-side execution semantics:
 

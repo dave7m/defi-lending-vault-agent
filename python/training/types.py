@@ -11,6 +11,7 @@ DECIMAL_ZERO = Decimal("0")
 DEFAULT_WEI_PER_ASSET = Decimal("1e18")
 DEFAULT_ASSET_DECIMALS = 6
 DEFAULT_INITIAL_TOTAL_ASSETS = "1000000000000"
+DEFAULT_FLAT_REBALANCE_COST_ASSETS = Decimal("10000")
 
 KNOWN_MARKET_IDS = (
     "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137", # yousd-usdc
@@ -43,6 +44,7 @@ class TargetWeightsAction:
 
 @dataclass(frozen=True)
 class GasModelConfig:
+    flat_rebalance_cost_assets: Decimal = DEFAULT_FLAT_REBALANCE_COST_ASSETS
     rebalance_gas_units: int = 300_000
     constant_gas_price_wei: Decimal = DECIMAL_ZERO
     gas_price_by_timestamp: Mapping[int, Decimal] | None = None
@@ -51,8 +53,6 @@ class GasModelConfig:
 
 @dataclass(frozen=True)
 class RewardConfig:
-    turnover_penalty_rate: Decimal = DECIMAL_ZERO
-    volatility_penalty_rate: Decimal = DECIMAL_ZERO
     volatility_window_steps: int = 24
     rebalance_materiality_bips: int = 10
 

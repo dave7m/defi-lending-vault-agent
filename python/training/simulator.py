@@ -7,9 +7,8 @@ from pathlib import Path
 from statistics import pstdev
 from typing import Any, Mapping, Sequence
 
-from .dataset import load_gas_price_series_from_market_dataset
 from .policy_runtime import compute_weights_from_assets, normalize_market_id, to_decimal, to_int
-from .reward import RewardBreakdown, compute_simulator_reward
+from .reward import compute_simulator_reward
 from .types import (
     BIPS_DENOMINATOR,
     DECIMAL_ZERO,
@@ -112,7 +111,7 @@ class MarketDrivenVaultSimulator:
     4. On each step:
         - compare current allocation to desired allocation
         - rebalance if needed
-        - charge gas and turnover penalty
+        - charge a flat rebalance transaction cost
         - accrue one timestep of yield from market APYs
         - move to next timestamp
         - compute a reward
@@ -155,20 +154,12 @@ class MarketDrivenVaultSimulator:
         gas_model: GasModelConfig | None = None,
         reward_config: RewardConfig | None = None,
     ) -> "MarketDrivenVaultSimulator":
-        resolved_gas_model = gas_model
-        if resolved_gas_model is None:
-            gas_price_by_timestamp = load_gas_price_series_from_market_dataset(path)
-            if gas_price_by_timestamp:
-                resolved_gas_model = GasModelConfig(
-                    gas_price_by_timestamp=gas_price_by_timestamp
-                )
-
         timeline = load_market_timeline(path, market_ids=market_ids)
         return cls(
             timeline=timeline,
             market_ids=market_ids,
             initial_total_assets=initial_total_assets,
-            gas_model=resolved_gas_model,
+            gas_model=gas_model,
             reward_config=reward_config,
         )
 
@@ -306,7 +297,6 @@ class MarketDrivenVaultSimulator:
             turnover_assets = DECIMAL_ZERO
             turnover_bips = 0
             gas_cost = DECIMAL_ZERO
-            turnover_penalty = DECIMAL_ZERO
             transaction_cost = DECIMAL_ZERO
             clipped_transaction_cost = False
             executed_delta_by_sleeve = {
@@ -372,9 +362,8 @@ class MarketDrivenVaultSimulator:
             }
             rebalanced_idle_assets = state.idle_assets + executed_delta_by_sleeve[IDLE_KEY]
             if turnover_assets > DECIMAL_ZERO:
-                gas_cost = self._estimate_gas_cost(current_row.timestamp)
-                turnover_penalty = turnover_assets * self.reward_config.turnover_penalty_rate
-                transaction_cost = gas_cost + turnover_penalty
+                gas_cost = self._estimate_gas_cost()
+                transaction_cost = gas_cost
                 clipped_transaction_cost = transaction_cost > state.total_assets
                 if clipped_transaction_cost:
                     transaction_cost = state.total_assets
@@ -385,7 +374,6 @@ class MarketDrivenVaultSimulator:
                 )
             else:
                 gas_cost = DECIMAL_ZERO
-                turnover_penalty = DECIMAL_ZERO
                 transaction_cost = DECIMAL_ZERO
                 clipped_transaction_cost = False
             executed_weights = compute_weights_from_assets(
@@ -425,14 +413,9 @@ class MarketDrivenVaultSimulator:
         )
         self._yield_proxy_history.append(instantaneous_yield_proxy)
         rolling_volatility = self._compute_rolling_volatility()
-        volatility_penalty = (
-            rolling_volatility * self.reward_config.volatility_penalty_rate
-        )
         reward_breakdown = compute_simulator_reward(
             earned_yield=earned_yield,
             gas_cost=gas_cost,
-            turnover_penalty=turnover_penalty,
-            volatility_penalty=volatility_penalty,
         )
         next_state = self._build_state(
             timestamp=next_row.timestamp,
@@ -476,10 +459,8 @@ class MarketDrivenVaultSimulator:
                 )
             ),
             "gas_cost": float(gas_cost),
-            "turnover_penalty": float(turnover_penalty),
             "portfolio_instantaneous_yield_proxy": float(instantaneous_yield_proxy),
             "rolling_volatility": float(rolling_volatility),
-            "volatility_penalty": float(volatility_penalty),
             "transaction_cost": float(transaction_cost),
             "earned_yield": float(earned_yield),
             "reward_breakdown": reward_breakdown.to_dict(),
@@ -605,16 +586,8 @@ class MarketDrivenVaultSimulator:
         weights[IDLE_KEY] = state.idle_weight_bips
         return weights
 
-    def _estimate_gas_cost(self, timestamp: int) -> Decimal:
-        gas_price = self.gas_model.constant_gas_price_wei
-        if self.gas_model.gas_price_by_timestamp is not None:
-            gas_price = self.gas_model.gas_price_by_timestamp.get(timestamp, gas_price)
-
-        return (
-            Decimal(self.gas_model.rebalance_gas_units)
-            * to_decimal(gas_price)
-            / to_decimal(self.gas_model.wei_per_asset)
-        )
+    def _estimate_gas_cost(self) -> Decimal:
+        return max(to_decimal(self.gas_model.flat_rebalance_cost_assets), DECIMAL_ZERO)
 
     def _scale_allocations_to_available_idle(
         self,

@@ -9,7 +9,6 @@ import os
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
 from pathlib import Path
 from statistics import mean, median, pstdev
 from typing import Any, Iterable, Mapping, Sequence
@@ -32,7 +31,7 @@ from .backtest import (
     describe_market_dataset,
     run_backtest,
 )
-from .dataset import load_gas_price_series_from_market_dataset, load_transition_records
+from .dataset import load_transition_records
 from .evaluation import build_evaluation_policies
 from .ml_dataset import chronological_split_transitions
 from .policies import build_baseline_policies
@@ -40,7 +39,6 @@ from .policy_runtime import normalize_market_id
 from .simulator import MarketDrivenVaultSimulator, load_market_timeline
 from .types import (
     DEFAULT_INITIAL_TOTAL_ASSETS,
-    GasModelConfig,
     KNOWN_MARKET_IDS,
     RewardConfig,
 )
@@ -139,6 +137,10 @@ def order_policy_names(policy_names: Iterable[str]) -> list[str]:
     names = list(policy_names)
     rank = {name: index for index, name in enumerate(CANONICAL_POLICY_ORDER)}
     return sorted(names, key=lambda name: (rank.get(name, len(rank)), name))
+
+
+def display_policy_label(policy_id: str) -> str:
+    return policy_id.removeprefix("ts_")
 
 
 def build_policy_set(
@@ -271,7 +273,6 @@ def run_rolling_window_evaluation(
     step_days: int = 1,
     initial_total_assets: str = DEFAULT_INITIAL_TOTAL_ASSETS,
     rebalance_materiality_bips: int = 10,
-    volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
     include_ts_external_policies: bool = True,
     policy_filter: Sequence[str] | None = None,
@@ -280,7 +281,6 @@ def run_rolling_window_evaluation(
     output_path.mkdir(parents=True, exist_ok=True)
 
     reward_config = RewardConfig(
-        volatility_penalty_rate=Decimal(volatility_penalty_rate),
         volatility_window_steps=volatility_window_steps,
         rebalance_materiality_bips=rebalance_materiality_bips,
     )
@@ -291,7 +291,6 @@ def run_rolling_window_evaluation(
         include_ts_external_policies=include_ts_external_policies,
         policy_filter=policy_filter,
     )
-    gas_price_by_timestamp = load_gas_price_series_from_market_dataset(dataset_path)
     windows, window_metadata = build_held_out_rolling_windows(
         dataset_path=dataset_path,
         transitions_path=transitions_path,
@@ -310,11 +309,6 @@ def run_rolling_window_evaluation(
                     timeline=window.timeline,
                     market_ids=market_ids,
                     initial_total_assets=initial_total_assets,
-                    gas_model=(
-                        GasModelConfig(gas_price_by_timestamp=gas_price_by_timestamp)
-                        if gas_price_by_timestamp
-                        else None
-                    ),
                     reward_config=reward_config,
                 )
                 artifact = run_backtest(
@@ -501,9 +495,10 @@ def write_metadata_json(
         "external_policy_mode": "enabled" if include_ts_external_policies else "disabled",
         "policy_filter": list(policy_filter) if policy_filter is not None else None,
         "reward_config": {
-            "volatility_penalty_rate": str(reward_config.volatility_penalty_rate),
-            "volatility_window_steps": reward_config.volatility_window_steps,
             "rebalance_materiality_bips": reward_config.rebalance_materiality_bips,
+        },
+        "diagnostic_config": {
+            "volatility_window_steps": reward_config.volatility_window_steps,
         },
         **dict(window_metadata),
         "interpretation_note": (
@@ -542,7 +537,7 @@ def save_line_plot(
 ) -> None:
     figure, axis = plt.subplots(figsize=(12, 6))
     for policy_name, (timestamps, values) in series_by_policy.items():
-        axis.plot(timestamps, values, marker="o", label=policy_name)
+        axis.plot(timestamps, values, marker="o", label=display_policy_label(policy_name))
     if horizontal_zero:
         axis.axhline(0.0, color="black", linewidth=1, linestyle="--")
     axis.set_title(title)
@@ -600,10 +595,10 @@ def generate_figures(
     if pairwise_rows:
         save_line_plot(
             output_path=pairwise_path,
-            title="Rolling 7-Day Return Difference: TD3-BC minus ts_rule_apy",
+            title="Rolling 7-Day Return Difference: TD3-BC minus rule_apy",
             ylabel="Cumulative return difference",
             series_by_policy={
-                "td3_bc - ts_rule_apy": (
+                "td3_bc - rule_apy": (
                     [parse_iso_datetime(row["window_start_iso"]) for row in pairwise_rows],
                     [
                         float(row["return_difference_td3_bc_minus_ts_rule_apy"])
@@ -621,7 +616,10 @@ def generate_figures(
         [float(row["cumulative_return"]) for row in rows_for_policy(rows, policy_name)]
         for policy_name in policies
     ]
-    axis.boxplot(boxplot_values, tick_labels=list(policies))
+    axis.boxplot(
+        boxplot_values,
+        tick_labels=[display_policy_label(policy_name) for policy_name in policies],
+    )
     axis.set_title("Rolling 7-Day Cumulative Return Distribution by Strategy")
     axis.set_xlabel("Strategy")
     axis.set_ylabel("7-day cumulative return")
@@ -681,7 +679,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--step-days", type=int, default=1)
     parser.add_argument("--initial-total-assets", default=DEFAULT_INITIAL_TOTAL_ASSETS)
     parser.add_argument("--rebalance-materiality-bips", type=int, default=10)
-    parser.add_argument("--volatility-penalty-rate", default="0")
     parser.add_argument("--volatility-window-steps", type=int, default=24)
     parser.add_argument(
         "--exclude-ts-external-policies",
@@ -711,7 +708,6 @@ def main() -> None:
         step_days=args.step_days,
         initial_total_assets=args.initial_total_assets,
         rebalance_materiality_bips=args.rebalance_materiality_bips,
-        volatility_penalty_rate=args.volatility_penalty_rate,
         volatility_window_steps=args.volatility_window_steps,
         include_ts_external_policies=not args.exclude_ts_external_policies,
         policy_filter=parse_policy_filter(args.policies),

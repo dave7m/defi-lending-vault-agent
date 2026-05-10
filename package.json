@@ -10,6 +10,7 @@
     "test:strategies": "vitest strategies",
     "test:execution": "vitest execution",
     "reallocate": "pnpm build:config && tsx apps/client/src/script.ts --env-file=.env",
+    "gas": "pnpm build:config && tsx apps/client/src/tmp_scripts/script.ts --env-file=.env",
     "historical:fetch": "tsx apps/client/src/data/fetchHistoricalData.ts"
   },
   "lint-staged": {

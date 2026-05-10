@@ -8,7 +8,6 @@ import json
 import os
 import random
 import sys
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +34,12 @@ from .transitions import (
     resolve_behavior_policy,
     resolve_initial_weights,
 )
-from .types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS, RewardConfig
+from .types import (
+    DEFAULT_FLAT_REBALANCE_COST_ASSETS,
+    DEFAULT_INITIAL_TOTAL_ASSETS,
+    KNOWN_MARKET_IDS,
+    RewardConfig,
+)
 
 
 def train_td3bc_from_market_data(
@@ -47,7 +51,6 @@ def train_td3bc_from_market_data(
     custom_initial_weights_json: str = "",
     initial_total_assets: str = DEFAULT_INITIAL_TOTAL_ASSETS,
     epochs: int = 100,
-    volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
     rebalance_materiality_bips: int = 10,
     batch_size: int = 64,
@@ -70,7 +73,6 @@ def train_td3bc_from_market_data(
         policy_name=policy_name,
         initial_setup=initial_setup,
         initial_total_assets=initial_total_assets,
-        volatility_penalty_rate=volatility_penalty_rate,
         volatility_window_steps=volatility_window_steps,
         rebalance_materiality_bips=rebalance_materiality_bips,
         custom_initial_weights_json=custom_initial_weights_json,
@@ -158,9 +160,9 @@ def train_td3bc_from_market_data(
         },
         "seed": seed,
         "initial_total_assets": initial_total_assets,
-        "volatility_penalty_rate": volatility_penalty_rate,
         "volatility_window_steps": volatility_window_steps,
         "rebalance_materiality_bips": rebalance_materiality_bips,
+        "flat_rebalance_cost_assets": str(DEFAULT_FLAT_REBALANCE_COST_ASSETS),
         "batch_size": batch_size,
         "eval_every": eval_every,
         "save_best_only": save_best_only,
@@ -180,7 +182,6 @@ def train_td3bc_from_market_data(
         summary_csv_output_path=summary_csv_output_path,
         trajectory_output_path=trajectory_output_path,
         initial_total_assets=initial_total_assets,
-        volatility_penalty_rate=volatility_penalty_rate,
         volatility_window_steps=volatility_window_steps,
         rebalance_materiality_bips=rebalance_materiality_bips,
         include_ts_external_policies=include_ts_external_policies,
@@ -221,7 +222,6 @@ def load_or_generate_transition_payload(
     policy_name: str,
     initial_setup: str,
     initial_total_assets: str,
-    volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
     rebalance_materiality_bips: int = 10,
     custom_initial_weights_json: str = "",
@@ -237,10 +237,10 @@ def load_or_generate_transition_payload(
                 payload,
                 expected_state_feature_names=expected_state_feature_names,
                 expected_action_feature_names=expected_action_feature_names,
-                expected_volatility_penalty_rate=volatility_penalty_rate,
                 expected_volatility_window_steps=volatility_window_steps,
                 expected_rebalance_materiality_bips=rebalance_materiality_bips,
                 expected_initial_total_assets=initial_total_assets,
+                expected_flat_rebalance_cost_assets=str(DEFAULT_FLAT_REBALANCE_COST_ASSETS),
                 transitions_path=transitions_path,
             )
             return payload
@@ -263,7 +263,6 @@ def load_or_generate_transition_payload(
         market_ids=KNOWN_MARKET_IDS,
         initial_total_assets=initial_total_assets,
         reward_config=RewardConfig(
-            volatility_penalty_rate=Decimal(volatility_penalty_rate),
             volatility_window_steps=volatility_window_steps,
             rebalance_materiality_bips=rebalance_materiality_bips,
         ),
@@ -287,9 +286,13 @@ def load_or_generate_transition_payload(
         "initial_total_assets": initial_total_assets,
         "initial_market_weights_bips": initial_weights,
         "reward_config": {
-            "volatility_penalty_rate": volatility_penalty_rate,
-            "volatility_window_steps": volatility_window_steps,
             "rebalance_materiality_bips": rebalance_materiality_bips,
+        },
+        "diagnostic_config": {
+            "volatility_window_steps": volatility_window_steps,
+        },
+        "gas_model": {
+            "flat_rebalance_cost_assets": str(DEFAULT_FLAT_REBALANCE_COST_ASSETS),
         },
         "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,
@@ -313,16 +316,18 @@ def validate_transition_payload_compatibility(
     *,
     expected_state_feature_names: list[str],
     expected_action_feature_names: list[str],
-    expected_volatility_penalty_rate: str,
     expected_volatility_window_steps: int,
     expected_rebalance_materiality_bips: int,
     expected_initial_total_assets: str,
+    expected_flat_rebalance_cost_assets: str,
     transitions_path: str | Path,
 ) -> None:
     actual_state_feature_names = [str(name) for name in payload.get("state_feature_names", [])]
     actual_action_feature_names = [str(name) for name in payload.get("action_feature_names", [])]
     actual_schema_version = payload.get("state_schema_version")
     actual_reward_config = payload.get("reward_config", {})
+    actual_diagnostic_config = payload.get("diagnostic_config", {})
+    actual_gas_model = payload.get("gas_model", {})
 
     if actual_schema_version != STATE_SCHEMA_VERSION:
         raise ValueError(
@@ -340,14 +345,21 @@ def validate_transition_payload_compatibility(
             f"Transition dataset {transitions_path} has incompatible action_feature_names. "
             "Regenerate transitions with the current training pipeline."
         )
-    actual_volatility_penalty_rate = str(actual_reward_config.get("volatility_penalty_rate", "0"))
-    if actual_volatility_penalty_rate != str(expected_volatility_penalty_rate):
+    if "volatility_penalty_rate" in actual_reward_config:
         raise ValueError(
-            f"Transition dataset {transitions_path} was generated with volatility_penalty_rate="
-            f"{actual_volatility_penalty_rate}, expected {expected_volatility_penalty_rate}. "
-            "Regenerate transitions with the current training pipeline."
+            f"Transition dataset {transitions_path} contains removed volatility_penalty_rate "
+            "reward configuration. Regenerate transitions with the current reward pipeline."
         )
-    actual_volatility_window_steps = int(actual_reward_config.get("volatility_window_steps", 24))
+    if "volatility_window_steps" in actual_reward_config:
+        raise ValueError(
+            f"Transition dataset {transitions_path} stores volatility_window_steps in "
+            "reward_config. Regenerate transitions with the current diagnostic schema."
+        )
+    if not isinstance(actual_diagnostic_config, dict):
+        actual_diagnostic_config = {}
+    actual_volatility_window_steps = int(
+        actual_diagnostic_config.get("volatility_window_steps", 24)
+    )
     if actual_volatility_window_steps != int(expected_volatility_window_steps):
         raise ValueError(
             f"Transition dataset {transitions_path} was generated with volatility_window_steps="
@@ -367,6 +379,18 @@ def validate_transition_payload_compatibility(
             f"Transition dataset {transitions_path} was generated with initial_total_assets="
             f"{actual_initial_total_assets}, expected {expected_initial_total_assets}. "
             "Regenerate transitions with the current raw-unit training pipeline."
+        )
+    if not isinstance(actual_gas_model, dict):
+        actual_gas_model = {}
+    actual_flat_rebalance_cost_assets = str(
+        actual_gas_model.get("flat_rebalance_cost_assets", "")
+    )
+    if actual_flat_rebalance_cost_assets != str(expected_flat_rebalance_cost_assets):
+        raise ValueError(
+            f"Transition dataset {transitions_path} was generated with flat_rebalance_cost_assets="
+            f"{actual_flat_rebalance_cost_assets or '<missing>'}, expected "
+            f"{expected_flat_rebalance_cost_assets}. Regenerate transitions with the "
+            "current flat transaction-cost model."
         )
 
 
@@ -463,15 +487,10 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--epochs", type=int, default=100, help="Number of TD3-BC training epochs.")
     parser.add_argument(
-        "--volatility-penalty-rate",
-        default="0",
-        help="Decimal coefficient for simulator volatility penalty: lambda_vol * sigma_t.",
-    )
-    parser.add_argument(
         "--volatility-window-steps",
         type=int,
         default=24,
-        help="Episode-local rolling window length used to compute volatility sigma_t.",
+        help="Episode-local rolling window length used for volatility diagnostics.",
     )
     parser.add_argument(
         "--rebalance-materiality-bips",
@@ -548,7 +567,6 @@ def main() -> None:
         custom_initial_weights_json=args.custom_initial_weights_json,
         initial_total_assets=args.initial_total_assets,
         epochs=args.epochs,
-        volatility_penalty_rate=args.volatility_penalty_rate,
         volatility_window_steps=args.volatility_window_steps,
         rebalance_materiality_bips=args.rebalance_materiality_bips,
         batch_size=args.batch_size,

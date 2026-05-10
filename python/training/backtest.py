@@ -11,7 +11,6 @@ from statistics import mean, pstdev
 from typing import Any, Callable, Mapping, Sequence
 
 from .dataset import (
-    load_gas_price_series_from_market_dataset,
     load_market_dataset_from_json,
     load_transition_records,
 )
@@ -19,7 +18,6 @@ from .ml_dataset import chronological_split_transitions
 from .simulator import MarketDrivenVaultSimulator, load_market_timeline
 from .types import (
     BIPS_DENOMINATOR,
-    GasModelConfig,
     DEFAULT_INITIAL_TOTAL_ASSETS,
     HOURS_PER_YEAR,
     IDLE_KEY,
@@ -107,16 +105,10 @@ def build_test_window_simulator(
     if len(window_timeline) < 2:
         raise ValueError("test window must contain at least two timesteps")
 
-    gas_price_by_timestamp = load_gas_price_series_from_market_dataset(dataset_path)
     simulator = MarketDrivenVaultSimulator(
         timeline=window_timeline,
         market_ids=market_ids or KNOWN_MARKET_IDS,
         initial_total_assets=initial_total_assets,
-        gas_model=(
-            GasModelConfig(gas_price_by_timestamp=gas_price_by_timestamp)
-            if gas_price_by_timestamp
-            else None
-        ),
         reward_config=reward_config,
     )
     metadata = {
@@ -217,14 +209,12 @@ def _trajectory_row(
             resolved_info.get("available_liquidity_assets", 0.0)
         ),
         "gas_cost": float(resolved_info.get("gas_cost", 0.0)),
-        "turnover_penalty": float(resolved_info.get("turnover_penalty", 0.0)),
         "transaction_cost": float(resolved_info.get("transaction_cost", 0.0)),
         "earned_yield": float(resolved_info.get("earned_yield", 0.0)),
         "portfolio_instantaneous_yield_proxy": float(
             resolved_info.get("portfolio_instantaneous_yield_proxy", 0.0)
         ),
         "rolling_volatility": float(resolved_info.get("rolling_volatility", 0.0)),
-        "volatility_penalty": float(resolved_info.get("volatility_penalty", 0.0)),
         "reallocated": bool(resolved_info.get("material_reallocation", False)),
         "target_changed": bool(resolved_info.get("target_changed", False)),
         "material_reallocation": bool(resolved_info.get("material_reallocation", False)),
@@ -232,12 +222,6 @@ def _trajectory_row(
         "reward_breakdown_reward": float(reward_breakdown.get("reward", reward)),
         "reward_breakdown_earned_yield": float(reward_breakdown.get("earned_yield", 0.0)),
         "reward_breakdown_gas_cost": float(reward_breakdown.get("gas_cost", 0.0)),
-        "reward_breakdown_turnover_penalty": float(
-            reward_breakdown.get("turnover_penalty", 0.0)
-        ),
-        "reward_breakdown_volatility_penalty": float(
-            reward_breakdown.get("volatility_penalty", 0.0)
-        ),
     }
 
     target_weights = resolved_info.get("target_weights_bips", {})

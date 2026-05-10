@@ -89,8 +89,7 @@ def _make_simulator(
     *,
     gas_price_wei: str = "0",
     rebalance_gas_units: int = 300_000,
-    turnover_penalty_rate: str = "0",
-    volatility_penalty_rate: str = "0",
+    flat_rebalance_cost_assets: str = "0",
     volatility_window_steps: int = 24,
     rebalance_materiality_bips: int = 10,
 ) -> MarketDrivenVaultSimulator:
@@ -99,13 +98,12 @@ def _make_simulator(
         market_ids=KNOWN_MARKET_IDS,
         initial_total_assets="1000",
         gas_model=GasModelConfig(
+            flat_rebalance_cost_assets=Decimal(flat_rebalance_cost_assets),
             rebalance_gas_units=rebalance_gas_units,
             constant_gas_price_wei=Decimal(gas_price_wei),
             wei_per_asset=Decimal("1e18"),
         ),
         reward_config=RewardConfig(
-            turnover_penalty_rate=Decimal(turnover_penalty_rate),
-            volatility_penalty_rate=Decimal(volatility_penalty_rate),
             volatility_window_steps=volatility_window_steps,
             rebalance_materiality_bips=rebalance_materiality_bips,
         ),
@@ -188,7 +186,10 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         self.assertAccountingInvariants(next_state)
 
     def test_below_materiality_target_change_is_execution_noop_without_gas(self) -> None:
-        simulator = _make_simulator(gas_price_wei="1000000000000")
+        simulator = _make_simulator(
+            gas_price_wei="1000000000000",
+            flat_rebalance_cost_assets="10",
+        )
         simulator.reset()
         equal_weight = {
             KNOWN_MARKET_IDS[0]: 3_333,
@@ -200,7 +201,7 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         _, _, _, second_info = simulator.step(equal_weight)
 
         self.assertTrue(first_info["material_reallocation"])
-        self.assertGreater(first_info["gas_cost"], 0.0)
+        self.assertClose(first_info["gas_cost"], 10.0)
         self.assertTrue(second_info["target_changed"])
         self.assertFalse(second_info["material_reallocation"])
         self.assertTrue(second_info["noop"])
@@ -211,6 +212,25 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         self.assertClose(second_info["transaction_cost"], 0.0)
         self.assertTrue(all(value == 0.0 for value in second_info["per_market_inflows"].values()))
         self.assertTrue(all(value == 0.0 for value in second_info["per_market_outflows"].values()))
+
+    def test_default_flat_gas_cost_is_charged_once_per_material_rebalance(self) -> None:
+        simulator = MarketDrivenVaultSimulator(
+            timeline=_make_timeline(),
+            market_ids=KNOWN_MARKET_IDS,
+            initial_total_assets="1000000",
+            gas_model=GasModelConfig(
+                constant_gas_price_wei=Decimal("999999999999"),
+                gas_price_by_timestamp={1_700_000_000: Decimal("1")},
+            ),
+        )
+        simulator.reset()
+
+        _, reward, _, info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
+
+        self.assertTrue(info["material_reallocation"])
+        self.assertClose(info["gas_cost"], 10_000.0)
+        self.assertClose(info["transaction_cost"], 10_000.0)
+        self.assertClose(reward, info["earned_yield"] - 10_000.0)
 
     def test_partial_idle_allocation_leaves_residual_idle_assets(self) -> None:
         simulator = _make_simulator()
@@ -240,6 +260,7 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
             timeline=_make_low_liquidity_exit_timeline(),
             market_ids=KNOWN_MARKET_IDS,
             initial_total_assets="1000",
+            gas_model=GasModelConfig(flat_rebalance_cost_assets=Decimal("0")),
         )
         simulator.reset(initial_weights_bips={KNOWN_MARKET_IDS[0]: 10_000})
 
@@ -276,7 +297,7 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         costly_simulator = _make_simulator(
             gas_price_wei="1000000000000",
             rebalance_gas_units=500_000,
-            turnover_penalty_rate="0.01",
+            flat_rebalance_cost_assets="500",
         )
         costly_simulator.reset()
         _, negative_reward, _, negative_info = costly_simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
@@ -285,9 +306,10 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         self.assertGreater(positive_info["earned_yield"], 0)
         self.assertLess(negative_reward, 0)
         self.assertGreater(negative_info["transaction_cost"], negative_info["earned_yield"])
+        self.assertNotIn("turnover_penalty", negative_info)
 
     def test_portfolio_accounting_invariants_hold_over_multiple_steps(self) -> None:
-        simulator = _make_simulator(turnover_penalty_rate="0.001")
+        simulator = _make_simulator()
         state = simulator.reset()
         self.assertAccountingInvariants(state)
 
@@ -301,8 +323,8 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
             self.assertAccountingInvariants(state)
 
     def test_deterministic_behavior_under_same_inputs(self) -> None:
-        simulator_a = _make_simulator(turnover_penalty_rate="0.001")
-        simulator_b = _make_simulator(turnover_penalty_rate="0.001")
+        simulator_a = _make_simulator()
+        simulator_b = _make_simulator()
 
         state_a = simulator_a.reset()
         state_b = simulator_b.reset()
@@ -329,6 +351,7 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
             dataset_path,
             market_ids=KNOWN_MARKET_IDS,
             initial_total_assets="1000",
+            gas_model=GasModelConfig(flat_rebalance_cost_assets=Decimal("0")),
         )
 
         initial_state = simulator.reset()
@@ -351,18 +374,18 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         simulator.reset(initial_total_assets="750")
         self.assertEqual(list(simulator._yield_proxy_history), [])
 
-    def test_volatility_is_zero_with_fewer_than_two_observations(self) -> None:
-        simulator = _make_simulator(volatility_penalty_rate="2", volatility_window_steps=3)
+    def test_volatility_is_diagnostic_only_with_fewer_than_two_observations(self) -> None:
+        simulator = _make_simulator(volatility_window_steps=3)
         simulator.reset(initial_weights_bips={KNOWN_MARKET_IDS[0]: 10_000})
 
         _, reward, _, info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
 
         self.assertClose(info["portfolio_instantaneous_yield_proxy"], 0.876)
         self.assertClose(info["rolling_volatility"], 0.0)
-        self.assertClose(info["volatility_penalty"], 0.0)
+        self.assertNotIn("volatility_penalty", info)
         self.assertClose(
             reward,
-            info["earned_yield"] - info["gas_cost"] - info["turnover_penalty"] - info["volatility_penalty"],
+            info["earned_yield"] - info["gas_cost"],
         )
 
     def test_portfolio_instantaneous_yield_proxy_uses_current_weights_and_supply_apys(self) -> None:
@@ -379,8 +402,8 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         expected_proxy = 0.5 * 0.876 + 0.5 * 0.438
         self.assertClose(info["portfolio_instantaneous_yield_proxy"], expected_proxy)
 
-    def test_rolling_volatility_uses_configured_window(self) -> None:
-        simulator = _make_simulator(volatility_penalty_rate="2", volatility_window_steps=2)
+    def test_rolling_volatility_is_diagnostic_and_does_not_affect_reward(self) -> None:
+        simulator = _make_simulator(volatility_window_steps=2)
         simulator.reset()
 
         _, _, _, first_info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
@@ -391,26 +414,26 @@ class MarketDrivenVaultSimulatorTest(unittest.TestCase):
         expected_sigma = math.sqrt(((first_proxy - second_proxy) ** 2) / 4.0)
 
         self.assertClose(second_info["rolling_volatility"], expected_sigma, rel_tol=1e-9, abs_tol=1e-9)
-        self.assertClose(second_info["volatility_penalty"], 2.0 * expected_sigma, rel_tol=1e-9, abs_tol=1e-9)
+        self.assertNotIn("volatility_penalty", second_info)
         self.assertClose(
             reward,
-            second_info["earned_yield"]
-            - second_info["gas_cost"]
-            - second_info["turnover_penalty"]
-            - second_info["volatility_penalty"],
+            second_info["earned_yield"] - second_info["gas_cost"],
             rel_tol=1e-9,
             abs_tol=1e-9,
         )
-        self.assertIn("volatility_penalty", second_info["reward_breakdown"])
+        self.assertNotIn("volatility_penalty", second_info["reward_breakdown"])
+        self.assertNotIn("turnover_penalty", second_info["reward_breakdown"])
 
-    def test_transition_generation_reward_breakdown_includes_volatility_penalty(self) -> None:
-        simulator = _make_simulator(volatility_penalty_rate="1.5", volatility_window_steps=3)
+    def test_transition_generation_reward_breakdown_excludes_penalties(self) -> None:
+        simulator = _make_simulator(volatility_window_steps=3)
         simulator.reset()
 
         _, reward, _, info = simulator.step({KNOWN_MARKET_IDS[0]: 10_000})
 
-        self.assertIn("volatility_penalty", info)
-        self.assertIn("volatility_penalty", info["reward_breakdown"])
+        self.assertIn("rolling_volatility", info)
+        self.assertNotIn("volatility_penalty", info)
+        self.assertNotIn("volatility_penalty", info["reward_breakdown"])
+        self.assertNotIn("turnover_penalty", info["reward_breakdown"])
         self.assertClose(
             reward,
             info["reward_breakdown"]["reward"],

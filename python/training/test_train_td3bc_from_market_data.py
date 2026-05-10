@@ -132,7 +132,7 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                     initial_total_assets="1000",
                 )
 
-    def test_load_or_generate_transition_payload_rejects_mismatched_volatility_reward_config(self) -> None:
+    def test_load_or_generate_transition_payload_rejects_removed_volatility_penalty_config(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             transitions_path = Path(tmpdir) / "transitions.json"
             payload = load_or_generate_transition_payload(
@@ -141,12 +141,18 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                 policy_name="yield_chasing",
                 initial_setup="equal_weight",
                 initial_total_assets="1000",
-                volatility_penalty_rate="0",
                 volatility_window_steps=4,
             )
-            self.assertEqual(payload["reward_config"]["volatility_penalty_rate"], "0")
-            self.assertEqual(payload["reward_config"]["volatility_window_steps"], 4)
+            self.assertEqual(payload["diagnostic_config"]["volatility_window_steps"], 4)
+            self.assertNotIn("volatility_window_steps", payload["reward_config"])
+            self.assertNotIn("volatility_penalty_rate", payload["reward_config"])
 
+            stale_payload = dict(payload)
+            stale_payload["reward_config"] = {
+                **payload["reward_config"],
+                "volatility_penalty_rate": "0",
+            }
+            save_transition_records(transitions_path, stale_payload)
             with self.assertRaisesRegex(ValueError, "volatility_penalty_rate"):
                 load_or_generate_transition_payload(
                     dataset_path=self.dataset_path,
@@ -154,9 +160,20 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                     policy_name="yield_chasing",
                     initial_setup="equal_weight",
                     initial_total_assets="1000",
-                    volatility_penalty_rate="0.5",
                     volatility_window_steps=4,
                 )
+
+    def test_load_or_generate_transition_payload_rejects_mismatched_volatility_window(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            transitions_path = Path(tmpdir) / "transitions.json"
+            load_or_generate_transition_payload(
+                dataset_path=self.dataset_path,
+                transitions_path=transitions_path,
+                policy_name="yield_chasing",
+                initial_setup="equal_weight",
+                initial_total_assets="1000",
+                volatility_window_steps=4,
+            )
 
             with self.assertRaisesRegex(ValueError, "volatility_window_steps"):
                 load_or_generate_transition_payload(
@@ -165,7 +182,6 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                     policy_name="yield_chasing",
                     initial_setup="equal_weight",
                     initial_total_assets="1000",
-                    volatility_penalty_rate="0",
                     volatility_window_steps=8,
                 )
 
@@ -178,7 +194,6 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                 policy_name="yield_chasing",
                 initial_setup="equal_weight",
                 initial_total_assets="1000",
-                volatility_penalty_rate="0",
                 volatility_window_steps=4,
                 rebalance_materiality_bips=10,
             )
@@ -195,7 +210,6 @@ class TrainTd3BcFromMarketDataTest(unittest.TestCase):
                 policy_name="yield_chasing",
                 initial_setup="equal_weight",
                 initial_total_assets="1000",
-                volatility_penalty_rate="0",
                 volatility_window_steps=4,
                 rebalance_materiality_bips=10,
                 regenerate_incompatible_transitions=True,

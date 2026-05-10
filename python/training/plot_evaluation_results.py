@@ -70,6 +70,10 @@ def trajectory_filename_for_policy(policy_name: str) -> str:
     return f"trajectory_{safe_name}.csv"
 
 
+def display_policy_label(policy_id: str) -> str:
+    return policy_id.removeprefix("ts_")
+
+
 def load_evaluation_artifacts(
     *,
     evaluation_dir: Path,
@@ -196,7 +200,7 @@ def save_line_plot(
 ) -> None:
     figure, axis = plt.subplots(figsize=(12, 6))
     for policy_name, (timestamps, values) in series_by_policy.items():
-        axis.plot(timestamps, values, label=policy_name)
+        axis.plot(timestamps, values, label=display_policy_label(policy_name))
     axis.set_title(title)
     axis.set_xlabel("Time")
     axis.set_ylabel(ylabel)
@@ -297,6 +301,7 @@ def plot_reward_curves(artifacts: EvaluationArtifacts) -> Path:
 def plot_utility_summary(artifacts: EvaluationArtifacts) -> Path:
     output_path = artifacts.output_dir / "utility_summary.png"
     policies = list(artifacts.trajectories.keys())
+    display_labels = [display_policy_label(policy_name) for policy_name in policies]
     policy_metrics = artifacts.summary.get("policies", {})
     values = [
         float(policy_metrics.get(policy_name, {}).get("mean_hourly_reward", 0.0))
@@ -304,7 +309,7 @@ def plot_utility_summary(artifacts: EvaluationArtifacts) -> Path:
     ]
 
     figure, axis = plt.subplots(figsize=(12, 6))
-    axis.bar(policies, values)
+    axis.bar(display_labels, values)
     axis.set_title("Mean Hourly Reward by Strategy")
     axis.set_xlabel("Strategy")
     axis.set_ylabel("Mean hourly reward")
@@ -345,7 +350,7 @@ def plot_policy_allocation_weights(trajectory: PolicyTrajectory, output_path: Pa
 
     figure, axis = plt.subplots(figsize=(12, 6))
     axis.stackplot(timestamps, *values_by_column, labels=labels)
-    axis.set_title(f"Allocation Weights: {trajectory.policy_name}")
+    axis.set_title(f"Allocation Weights: {display_policy_label(trajectory.policy_name)}")
     axis.set_xlabel("Time")
     axis.set_ylabel("Portfolio weight")
     axis.set_ylim(0, 1.02)

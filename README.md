@@ -222,7 +222,9 @@ liquidity-constrained in the canonical simulator: executable withdrawal is cappe
 by `max(total_supply_assets - total_borrow_assets, 0)` at each timestep, with
 partial-exit diagnostics exported in summaries and trajectories. Canonical
 training/evaluation uses raw token base units; the default initial balance is
-`1000000000000`, representing `1,000,000` USDC at 6 decimals.
+`1000000000000`, representing `1,000,000` USDC at 6 decimals. For the Base POC,
+simulator gas cost is a flat `10000` raw USDC units (`0.01` USDC) per materially
+executed rebalance and zero for execution no-ops.
 
 ---
 

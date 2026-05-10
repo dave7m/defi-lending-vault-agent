@@ -21,7 +21,7 @@ Offline RL policy trained on historical data to output target weights across mar
 - Output: target allocation weights in bips across valid markets + 0xidle
 - Training type: offline RL on historical Morpho data
 - Action space: allocation vector summing to 10_000
-- Reward: return proxy - idle penalty - turnover penalty - risk penalty
+- Reward: return proxy - idle penalty - risk penalty
 - Candidate algorithm: TD3-BC
 
 

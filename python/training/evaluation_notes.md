@@ -1,19 +1,17 @@
 # Initial Backtest Metrics
 
-Current proxy reward:
-reward = -0.5 * idle_penalty - 0.3 * turnover_penalty - 0.2 * risk_penalty
+Current simulator reward:
+reward = earned_yield - flat_transaction_cost
 
 Metrics tracked:
 - average reward
 - total reward
-- average idle weight
-- average weighted utilization
 - average turnover
 
 Purpose:
 - compare static vs rule-based before RL
 - validate the offline evaluation pipeline
-- later extend reward with realized yield / APY terms
+- track allocation diagnostics separately from reward
 
 
 ## Initial backtest result:
@@ -40,4 +38,4 @@ Current actions:
 - allocation weights per market plus idle
 
 Current reward:
-- proxy reward combining idle penalty, turnover penalty, and utilization-risk penalty
+- one-hour earned yield minus the flat transaction cost for materially executed rebalances

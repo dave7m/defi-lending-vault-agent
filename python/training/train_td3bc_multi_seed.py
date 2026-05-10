@@ -20,7 +20,7 @@ if PACKAGE_ROOT not in sys.path:
     sys.path.insert(0, PACKAGE_ROOT)
 
 from .train_td3bc_from_market_data import train_td3bc_from_market_data
-from .types import DEFAULT_INITIAL_TOTAL_ASSETS
+from .types import DEFAULT_FLAT_REBALANCE_COST_ASSETS, DEFAULT_INITIAL_TOTAL_ASSETS
 
 DEFAULT_SEEDS = (1, 2, 3, 4, 5)
 DEFAULT_OUTPUT_DIR = "python/data/processed/td3bc_multi_seed"
@@ -156,7 +156,6 @@ def run_td3bc_multi_seed(
     custom_initial_weights_json: str = "",
     initial_total_assets: str = DEFAULT_INITIAL_TOTAL_ASSETS,
     epochs: int = 100,
-    volatility_penalty_rate: str = "0",
     volatility_window_steps: int = 24,
     rebalance_materiality_bips: int = 10,
     batch_size: int = 64,
@@ -192,7 +191,6 @@ def run_td3bc_multi_seed(
             custom_initial_weights_json=custom_initial_weights_json,
             initial_total_assets=initial_total_assets,
             epochs=epochs,
-            volatility_penalty_rate=volatility_penalty_rate,
             volatility_window_steps=volatility_window_steps,
             rebalance_materiality_bips=rebalance_materiality_bips,
             batch_size=batch_size,
@@ -266,9 +264,11 @@ def run_td3bc_multi_seed(
             "batch_size": batch_size,
             "eval_every": eval_every,
             "save_best_only": save_best_only,
-            "volatility_penalty_rate": volatility_penalty_rate,
-            "volatility_window_steps": volatility_window_steps,
             "rebalance_materiality_bips": rebalance_materiality_bips,
+            "flat_rebalance_cost_assets": str(DEFAULT_FLAT_REBALANCE_COST_ASSETS),
+            "diagnostic_config": {
+                "volatility_window_steps": volatility_window_steps,
+            },
             "include_ts_external_policies": include_ts_external_policies,
         },
         "per_seed": per_seed_policies,
@@ -344,7 +344,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--eval-every", type=int, default=1)
     parser.add_argument("--save-best-only", action="store_true")
-    parser.add_argument("--volatility-penalty-rate", default="0")
     parser.add_argument("--volatility-window-steps", type=int, default=24)
     parser.add_argument(
         "--rebalance-materiality-bips",
@@ -382,7 +381,6 @@ def main() -> None:
         custom_initial_weights_json=args.custom_initial_weights_json,
         initial_total_assets=args.initial_total_assets,
         epochs=args.epochs,
-        volatility_penalty_rate=args.volatility_penalty_rate,
         volatility_window_steps=args.volatility_window_steps,
         rebalance_materiality_bips=args.rebalance_materiality_bips,
         batch_size=args.batch_size,

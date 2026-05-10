@@ -22,7 +22,6 @@ if PACKAGE_ROOT not in sys.path:
 
 import argparse
 import json
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +33,12 @@ from .transitions import (
     resolve_behavior_policy,
     resolve_initial_weights,
 )
-from .types import DEFAULT_INITIAL_TOTAL_ASSETS, KNOWN_MARKET_IDS, RewardConfig
+from .types import (
+    DEFAULT_FLAT_REBALANCE_COST_ASSETS,
+    DEFAULT_INITIAL_TOTAL_ASSETS,
+    KNOWN_MARKET_IDS,
+    RewardConfig,
+)
 
 
 
@@ -68,15 +72,10 @@ def parse_args() -> argparse.Namespace:
         help="Initial simulated vault asset balance in raw asset base units.",
     )
     parser.add_argument(
-        "--volatility-penalty-rate",
-        default="0",
-        help="Decimal coefficient for simulator volatility penalty: lambda_vol * sigma_t.",
-    )
-    parser.add_argument(
         "--volatility-window-steps",
         type=int,
         default=24,
-        help="Episode-local rolling window length used to compute volatility sigma_t.",
+        help="Episode-local rolling window length used for volatility diagnostics.",
     )
     parser.add_argument(
         "--rebalance-materiality-bips",
@@ -123,7 +122,6 @@ def main() -> None:
         market_ids=KNOWN_MARKET_IDS,
         initial_total_assets=args.initial_total_assets,
         reward_config=RewardConfig(
-            volatility_penalty_rate=Decimal(args.volatility_penalty_rate),
             volatility_window_steps=args.volatility_window_steps,
             rebalance_materiality_bips=args.rebalance_materiality_bips,
         ),
@@ -148,9 +146,13 @@ def main() -> None:
         "initial_total_assets": args.initial_total_assets,
         "initial_market_weights_bips": initial_weights,
         "reward_config": {
-            "volatility_penalty_rate": args.volatility_penalty_rate,
-            "volatility_window_steps": args.volatility_window_steps,
             "rebalance_materiality_bips": args.rebalance_materiality_bips,
+        },
+        "diagnostic_config": {
+            "volatility_window_steps": args.volatility_window_steps,
+        },
+        "gas_model": {
+            "flat_rebalance_cost_assets": str(DEFAULT_FLAT_REBALANCE_COST_ASSETS),
         },
         "state_schema_version": STATE_SCHEMA_VERSION,
         "state_feature_names": rollout.state_feature_names,

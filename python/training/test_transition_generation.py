@@ -105,9 +105,10 @@ class TransitionGenerationTest(unittest.TestCase):
         self.assertEqual(len(dataset.states), len(self.rollout.transitions))
         self.assertEqual(len(dataset.actions[0]), len(self.rollout.action_feature_names))
 
-    def test_reward_breakdown_exposes_volatility_penalty(self) -> None:
+    def test_reward_breakdown_excludes_penalty_terms(self) -> None:
         reward_breakdown = self.rollout.transitions[0]["info"]["reward_breakdown"]
-        self.assertIn("volatility_penalty", reward_breakdown)
+        self.assertNotIn("volatility_penalty", reward_breakdown)
+        self.assertNotIn("turnover_penalty", reward_breakdown)
 
 
 if __name__ == "__main__":

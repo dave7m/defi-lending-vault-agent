@@ -16,10 +16,12 @@
     "epochs": 100,
     "batch_size": 64,
     "eval_every": 1,
-    "save_best_only": true,
-    "volatility_penalty_rate": "0",
-    "volatility_window_steps": 24,
+    "save_best_only": false,
     "rebalance_materiality_bips": 10,
+    "flat_rebalance_cost_assets": "10000",
+    "diagnostic_config": {
+      "volatility_window_steps": 24
+    },
     "include_ts_external_policies": true
   },
   "per_seed": {
@@ -35,33 +37,33 @@
         "simulator_core": "MarketDrivenVaultSimulator",
         "num_steps": 400,
         "initial_total_assets": 1000000000000.0,
-        "final_total_assets": 1002692315022.457,
-        "cumulative_return": 0.002692315022456926,
-        "annualized_return": 0.060650574551119885,
-        "mean_hourly_reward": 6730787.556142444,
-        "total_turnover_assets": 34225455969967.605,
-        "total_turnover_bips": 341474,
-        "number_of_reallocations": 232,
-        "material_reallocation_steps": 232,
+        "final_total_assets": 1002690137484.118,
+        "cumulative_return": 0.0026901374841179493,
+        "annualized_return": 0.06060013110896256,
+        "mean_hourly_reward": 6725343.710295157,
+        "total_turnover_assets": 35288291019297.14,
+        "total_turnover_bips": 352075,
+        "number_of_reallocations": 167,
+        "material_reallocation_steps": 167,
         "target_change_steps": 400,
-        "zero_turnover_rebalance_steps": 168,
-        "number_of_liquidity_constrained_steps": 12,
-        "total_constrained_deallocation_assets": 1800184415614.5776,
-        "total_gas_cost": 0.0004177189094999987,
+        "zero_turnover_rebalance_steps": 233,
+        "number_of_liquidity_constrained_steps": 13,
+        "total_constrained_deallocation_assets": 2066931794318.999,
+        "total_gas_cost": 1670000.0,
         "max_drawdown": 0.0,
-        "sharpe_like_ratio": 5.142201106412736
+        "sharpe_like_ratio": 5.138226926704092
       },
       "training": {
-        "best_validation_policy_loss": 0.0007341098389588296,
-        "final_validation_policy_loss": 0.0007647500606253743,
+        "best_validation_policy_loss": 0.0007181153632700443,
+        "final_validation_policy_loss": 0.0008086222806014121,
         "final_training_metrics": {
-          "critic1_loss": 15246012728388.268,
-          "critic2_loss": 20054211349708.8,
-          "actor_loss": -0.09179173062245051,
-          "bc_loss": 0.0008208271354912237,
-          "lambda_coef": 1.5442012468724896e-08
+          "critic1_loss": 15244861776418.133,
+          "critic2_loss": 20054516205704.535,
+          "actor_loss": -0.09179864327112834,
+          "bc_loss": 0.0008201357733923942,
+          "lambda_coef": 1.5442267198295667e-08
         },
-        "save_best_only": true
+        "save_best_only": false
       }
     },
     "2": {
@@ -76,33 +78,33 @@
         "simulator_core": "MarketDrivenVaultSimulator",
         "num_steps": 400,
         "initial_total_assets": 1000000000000.0,
-        "final_total_assets": 1002690402400.5323,
-        "cumulative_return": 0.00269040240053231,
-        "annualized_return": 0.06060626786862944,
-        "mean_hourly_reward": 6726006.001330968,
-        "total_turnover_assets": 41332263386535.0,
-        "total_turnover_bips": 412382,
-        "number_of_reallocations": 178,
-        "material_reallocation_steps": 178,
+        "final_total_assets": 1002689662938.4862,
+        "cumulative_return": 0.0026896629384862702,
+        "annualized_return": 0.06058913839619806,
+        "mean_hourly_reward": 6724157.346215612,
+        "total_turnover_assets": 41051401400508.516,
+        "total_turnover_bips": 409584,
+        "number_of_reallocations": 145,
+        "material_reallocation_steps": 145,
         "target_change_steps": 400,
-        "zero_turnover_rebalance_steps": 222,
-        "number_of_liquidity_constrained_steps": 12,
-        "total_constrained_deallocation_assets": 1491960482380.5642,
-        "total_gas_cost": 0.0003207035324999992,
+        "zero_turnover_rebalance_steps": 255,
+        "number_of_liquidity_constrained_steps": 13,
+        "total_constrained_deallocation_assets": 1934346369133.6636,
+        "total_gas_cost": 1450000.0,
         "max_drawdown": 0.0,
-        "sharpe_like_ratio": 5.14867395412249
+        "sharpe_like_ratio": 5.132215693039594
       },
       "training": {
-        "best_validation_policy_loss": 0.0004477837064769119,
-        "final_validation_policy_loss": 0.0009648182312957942,
+        "best_validation_policy_loss": 0.00045163827599026263,
+        "final_validation_policy_loss": 0.0009751438046805561,
         "final_training_metrics": {
-          "critic1_loss": 18623207623884.8,
-          "critic2_loss": 13613386851942.4,
-          "actor_loss": -0.09605659494797389,
-          "bc_loss": 0.00039434078735212097,
-          "lambda_coef": 1.561984704541904e-08
+          "critic1_loss": 18622640868556.8,
+          "critic2_loss": 13612994894233.6,
+          "actor_loss": -0.09603910545508067,
+          "bc_loss": 0.00039608971540777325,
+          "lambda_coef": 1.561986972357469e-08
         },
-        "save_best_only": true
+        "save_best_only": false
       }
     },
     "3": {
@@ -117,33 +119,33 @@
         "simulator_core": "MarketDrivenVaultSimulator",
         "num_steps": 400,
         "initial_total_assets": 1000000000000.0,
-        "final_total_assets": 1002693589544.0316,
-        "cumulative_return": 0.0026935895440316493,
-        "annualized_return": 0.0606801003542885,
-        "mean_hourly_reward": 6733973.860078897,
-        "total_turnover_assets": 40213454275549.57,
-        "total_turnover_bips": 401206,
-        "number_of_reallocations": 137,
-        "material_reallocation_steps": 137,
+        "final_total_assets": 1002694202818.0974,
+        "cumulative_return": 0.002694202818097402,
+        "annualized_return": 0.06069430785455365,
+        "mean_hourly_reward": 6735507.045243642,
+        "total_turnover_assets": 40105868603256.84,
+        "total_turnover_bips": 400136,
+        "number_of_reallocations": 145,
+        "material_reallocation_steps": 145,
         "target_change_steps": 400,
-        "zero_turnover_rebalance_steps": 263,
-        "number_of_liquidity_constrained_steps": 14,
-        "total_constrained_deallocation_assets": 3086774824356.468,
-        "total_gas_cost": 0.0002470385324999995,
+        "zero_turnover_rebalance_steps": 255,
+        "number_of_liquidity_constrained_steps": 16,
+        "total_constrained_deallocation_assets": 4050568742274.5425,
+        "total_gas_cost": 1450000.0,
         "max_drawdown": 0.0,
-        "sharpe_like_ratio": 5.202737062935809
+        "sharpe_like_ratio": 5.160179115450259
       },
       "training": {
-        "best_validation_policy_loss": 0.00036839209496974945,
-        "final_validation_policy_loss": 0.000438207556726411,
+        "best_validation_policy_loss": 0.00037563269142992795,
+        "final_validation_policy_loss": 0.00044318826985545456,
         "final_training_metrics": {
-          "critic1_loss": 17851525592951.465,
-          "critic2_loss": 18519449106295.465,
-          "actor_loss": -0.09689945528904596,
-          "bc_loss": 0.00031005445028616424,
-          "lambda_coef": 1.5281156606761215e-08
+          "critic1_loss": 17837125778363.734,
+          "critic2_loss": 18529251823889.066,
+          "actor_loss": -0.09702922602494558,
+          "bc_loss": 0.0002970776622532867,
+          "lambda_coef": 1.5284010205599923e-08
         },
-        "save_best_only": true
+        "save_best_only": false
       }
     },
     "4": {
@@ -158,33 +160,33 @@
         "simulator_core": "MarketDrivenVaultSimulator",
         "num_steps": 400,
         "initial_total_assets": 1000000000000.0,
-        "final_total_assets": 1002689958352.6575,
-        "cumulative_return": 0.0026899583526573956,
-        "annualized_return": 0.06059598156754009,
-        "mean_hourly_reward": 6724895.881643809,
-        "total_turnover_assets": 50502030991119.3,
-        "total_turnover_bips": 503866,
-        "number_of_reallocations": 131,
-        "material_reallocation_steps": 131,
+        "final_total_assets": 1002694367603.8777,
+        "cumulative_return": 0.0026943676038777564,
+        "annualized_return": 0.06069812541856501,
+        "mean_hourly_reward": 6735919.00969424,
+        "total_turnover_assets": 48529345496327.234,
+        "total_turnover_bips": 484181,
+        "number_of_reallocations": 129,
+        "material_reallocation_steps": 129,
         "target_change_steps": 400,
-        "zero_turnover_rebalance_steps": 269,
-        "number_of_liquidity_constrained_steps": 18,
-        "total_constrained_deallocation_assets": 3679139443627.201,
-        "total_gas_cost": 0.00023619353249999955,
+        "zero_turnover_rebalance_steps": 271,
+        "number_of_liquidity_constrained_steps": 14,
+        "total_constrained_deallocation_assets": 2768676489140.5156,
+        "total_gas_cost": 1290000.0,
         "max_drawdown": 0.0,
-        "sharpe_like_ratio": 5.165670350401446
+        "sharpe_like_ratio": 5.1603131772763655
       },
       "training": {
-        "best_validation_policy_loss": 0.0007275193347595632,
-        "final_validation_policy_loss": 0.0009057886782102287,
+        "best_validation_policy_loss": 0.0007275260868482292,
+        "final_validation_policy_loss": 0.0009057903662323952,
         "final_training_metrics": {
-          "critic1_loss": 17315841039837.867,
-          "critic2_loss": 17442904508552.533,
-          "actor_loss": -0.09452147086461385,
-          "bc_loss": 0.0005478531448413075,
-          "lambda_coef": 1.4629038543508462e-08
+          "critic1_loss": 17315490326118.4,
+          "critic2_loss": 17442488223880.533,
+          "actor_loss": -0.09452144106229146,
+          "bc_loss": 0.0005478560376407889,
+          "lambda_coef": 1.462904730686887e-08
         },
-        "save_best_only": true
+        "save_best_only": false
       }
     },
     "5": {
@@ -199,33 +201,33 @@
         "simulator_core": "MarketDrivenVaultSimulator",
         "num_steps": 400,
         "initial_total_assets": 1000000000000.0,
-        "final_total_assets": 1002695663592.2772,
-        "cumulative_return": 0.002695663592277242,
-        "annualized_return": 0.06072814981742147,
-        "mean_hourly_reward": 6739158.980692988,
-        "total_turnover_assets": 41076320107046.05,
-        "total_turnover_bips": 409819,
-        "number_of_reallocations": 164,
-        "material_reallocation_steps": 164,
+        "final_total_assets": 1002694604656.5836,
+        "cumulative_return": 0.0026946046565836657,
+        "annualized_return": 0.06070361720108952,
+        "mean_hourly_reward": 6736511.641459051,
+        "total_turnover_assets": 46548052888029.14,
+        "total_turnover_bips": 464416,
+        "number_of_reallocations": 168,
+        "material_reallocation_steps": 168,
         "target_change_steps": 400,
-        "zero_turnover_rebalance_steps": 236,
-        "number_of_liquidity_constrained_steps": 14,
-        "total_constrained_deallocation_assets": 3719063488996.718,
-        "total_gas_cost": 0.00029566853249999924,
+        "zero_turnover_rebalance_steps": 232,
+        "number_of_liquidity_constrained_steps": 16,
+        "total_constrained_deallocation_assets": 3953536147296.411,
+        "total_gas_cost": 1680000.0,
         "max_drawdown": 0.0,
-        "sharpe_like_ratio": 5.1714902168173555
+        "sharpe_like_ratio": 5.173264357623767
       },
       "training": {
-        "best_validation_policy_loss": 0.00033707908005453646,
-        "final_validation_policy_loss": 0.0004951009177602828,
+        "best_validation_policy_loss": 0.00034641678212210536,
+        "final_validation_policy_loss": 0.0005184498149901628,
         "final_training_metrics": {
-          "critic1_loss": 17650332414771.2,
-          "critic2_loss": 19159074174839.465,
-          "actor_loss": -0.09134707277019818,
-          "bc_loss": 0.0008652927670482313,
-          "lambda_coef": 1.492450039108917e-08
+          "critic1_loss": 17649843079304.535,
+          "critic2_loss": 19158563832900.266,
+          "actor_loss": -0.09140260914961497,
+          "bc_loss": 0.0008597392018297493,
+          "lambda_coef": 1.4924441948949153e-08
         },
-        "save_best_only": true
+        "save_best_only": false
       }
     }
   },
@@ -236,22 +238,22 @@
       "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.json",
       "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.csv",
       "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/trajectories",
-      "final_total_assets": 1002692315022.457,
-      "cumulative_return": 0.002692315022456926,
-      "annualized_return": 0.060650574551119885,
-      "total_gas_cost": 0.0004177189094999987,
-      "total_turnover_assets": 34225455969967.605,
-      "total_turnover_bips": 341474,
-      "number_of_reallocations": 232,
-      "material_reallocation_steps": 232,
+      "final_total_assets": 1002690137484.118,
+      "cumulative_return": 0.0026901374841179493,
+      "annualized_return": 0.06060013110896256,
+      "total_gas_cost": 1670000.0,
+      "total_turnover_assets": 35288291019297.14,
+      "total_turnover_bips": 352075,
+      "number_of_reallocations": 167,
+      "material_reallocation_steps": 167,
       "target_change_steps": 400,
-      "zero_turnover_rebalance_steps": 168,
-      "number_of_liquidity_constrained_steps": 12,
-      "total_constrained_deallocation_assets": 1800184415614.5776,
+      "zero_turnover_rebalance_steps": 233,
+      "number_of_liquidity_constrained_steps": 13,
+      "total_constrained_deallocation_assets": 2066931794318.999,
       "max_drawdown": 0.0,
-      "sharpe_like_ratio": 5.142201106412736,
-      "best_validation_policy_loss": 0.0007341098389588296,
-      "final_validation_policy_loss": 0.0007647500606253743
+      "sharpe_like_ratio": 5.138226926704092,
+      "best_validation_policy_loss": 0.0007181153632700443,
+      "final_validation_policy_loss": 0.0008086222806014121
     },
     {
       "seed": 2,
@@ -259,22 +261,22 @@
       "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/evaluation_summary.json",
       "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/evaluation_summary.csv",
       "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0002/evaluation/trajectories",
-      "final_total_assets": 1002690402400.5323,
-      "cumulative_return": 0.00269040240053231,
-      "annualized_return": 0.06060626786862944,
-      "total_gas_cost": 0.0003207035324999992,
-      "total_turnover_assets": 41332263386535.0,
-      "total_turnover_bips": 412382,
-      "number_of_reallocations": 178,
-      "material_reallocation_steps": 178,
+      "final_total_assets": 1002689662938.4862,
+      "cumulative_return": 0.0026896629384862702,
+      "annualized_return": 0.06058913839619806,
+      "total_gas_cost": 1450000.0,
+      "total_turnover_assets": 41051401400508.516,
+      "total_turnover_bips": 409584,
+      "number_of_reallocations": 145,
+      "material_reallocation_steps": 145,
       "target_change_steps": 400,
-      "zero_turnover_rebalance_steps": 222,
-      "number_of_liquidity_constrained_steps": 12,
-      "total_constrained_deallocation_assets": 1491960482380.5642,
+      "zero_turnover_rebalance_steps": 255,
+      "number_of_liquidity_constrained_steps": 13,
+      "total_constrained_deallocation_assets": 1934346369133.6636,
       "max_drawdown": 0.0,
-      "sharpe_like_ratio": 5.14867395412249,
-      "best_validation_policy_loss": 0.0004477837064769119,
-      "final_validation_policy_loss": 0.0009648182312957942
+      "sharpe_like_ratio": 5.132215693039594,
+      "best_validation_policy_loss": 0.00045163827599026263,
+      "final_validation_policy_loss": 0.0009751438046805561
     },
     {
       "seed": 3,
@@ -282,22 +284,22 @@
       "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/evaluation_summary.json",
       "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/evaluation_summary.csv",
       "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0003/evaluation/trajectories",
-      "final_total_assets": 1002693589544.0316,
-      "cumulative_return": 0.0026935895440316493,
-      "annualized_return": 0.0606801003542885,
-      "total_gas_cost": 0.0002470385324999995,
-      "total_turnover_assets": 40213454275549.57,
-      "total_turnover_bips": 401206,
-      "number_of_reallocations": 137,
-      "material_reallocation_steps": 137,
+      "final_total_assets": 1002694202818.0974,
+      "cumulative_return": 0.002694202818097402,
+      "annualized_return": 0.06069430785455365,
+      "total_gas_cost": 1450000.0,
+      "total_turnover_assets": 40105868603256.84,
+      "total_turnover_bips": 400136,
+      "number_of_reallocations": 145,
+      "material_reallocation_steps": 145,
       "target_change_steps": 400,
-      "zero_turnover_rebalance_steps": 263,
-      "number_of_liquidity_constrained_steps": 14,
-      "total_constrained_deallocation_assets": 3086774824356.468,
+      "zero_turnover_rebalance_steps": 255,
+      "number_of_liquidity_constrained_steps": 16,
+      "total_constrained_deallocation_assets": 4050568742274.5425,
       "max_drawdown": 0.0,
-      "sharpe_like_ratio": 5.202737062935809,
-      "best_validation_policy_loss": 0.00036839209496974945,
-      "final_validation_policy_loss": 0.000438207556726411
+      "sharpe_like_ratio": 5.160179115450259,
+      "best_validation_policy_loss": 0.00037563269142992795,
+      "final_validation_policy_loss": 0.00044318826985545456
     },
     {
       "seed": 4,
@@ -305,22 +307,22 @@
       "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/evaluation_summary.json",
       "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/evaluation_summary.csv",
       "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0004/evaluation/trajectories",
-      "final_total_assets": 1002689958352.6575,
-      "cumulative_return": 0.0026899583526573956,
-      "annualized_return": 0.06059598156754009,
-      "total_gas_cost": 0.00023619353249999955,
-      "total_turnover_assets": 50502030991119.3,
-      "total_turnover_bips": 503866,
-      "number_of_reallocations": 131,
-      "material_reallocation_steps": 131,
+      "final_total_assets": 1002694367603.8777,
+      "cumulative_return": 0.0026943676038777564,
+      "annualized_return": 0.06069812541856501,
+      "total_gas_cost": 1290000.0,
+      "total_turnover_assets": 48529345496327.234,
+      "total_turnover_bips": 484181,
+      "number_of_reallocations": 129,
+      "material_reallocation_steps": 129,
       "target_change_steps": 400,
-      "zero_turnover_rebalance_steps": 269,
-      "number_of_liquidity_constrained_steps": 18,
-      "total_constrained_deallocation_assets": 3679139443627.201,
+      "zero_turnover_rebalance_steps": 271,
+      "number_of_liquidity_constrained_steps": 14,
+      "total_constrained_deallocation_assets": 2768676489140.5156,
       "max_drawdown": 0.0,
-      "sharpe_like_ratio": 5.165670350401446,
-      "best_validation_policy_loss": 0.0007275193347595632,
-      "final_validation_policy_loss": 0.0009057886782102287
+      "sharpe_like_ratio": 5.1603131772763655,
+      "best_validation_policy_loss": 0.0007275260868482292,
+      "final_validation_policy_loss": 0.0009057903662323952
     },
     {
       "seed": 5,
@@ -328,72 +330,72 @@
       "summary_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/evaluation_summary.json",
       "summary_csv_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/evaluation_summary.csv",
       "trajectory_output_path": "python/data/processed/td3bc_multi_seed/seeds/seed_0005/evaluation/trajectories",
-      "final_total_assets": 1002695663592.2772,
-      "cumulative_return": 0.002695663592277242,
-      "annualized_return": 0.06072814981742147,
-      "total_gas_cost": 0.00029566853249999924,
-      "total_turnover_assets": 41076320107046.05,
-      "total_turnover_bips": 409819,
-      "number_of_reallocations": 164,
-      "material_reallocation_steps": 164,
+      "final_total_assets": 1002694604656.5836,
+      "cumulative_return": 0.0026946046565836657,
+      "annualized_return": 0.06070361720108952,
+      "total_gas_cost": 1680000.0,
+      "total_turnover_assets": 46548052888029.14,
+      "total_turnover_bips": 464416,
+      "number_of_reallocations": 168,
+      "material_reallocation_steps": 168,
       "target_change_steps": 400,
-      "zero_turnover_rebalance_steps": 236,
-      "number_of_liquidity_constrained_steps": 14,
-      "total_constrained_deallocation_assets": 3719063488996.718,
+      "zero_turnover_rebalance_steps": 232,
+      "number_of_liquidity_constrained_steps": 16,
+      "total_constrained_deallocation_assets": 3953536147296.411,
       "max_drawdown": 0.0,
-      "sharpe_like_ratio": 5.1714902168173555,
-      "best_validation_policy_loss": 0.00033707908005453646,
-      "final_validation_policy_loss": 0.0004951009177602828
+      "sharpe_like_ratio": 5.173264357623767,
+      "best_validation_policy_loss": 0.00034641678212210536,
+      "final_validation_policy_loss": 0.0005184498149901628
     }
   ],
   "td3_bc_aggregate_statistics": {
     "final_total_assets": {
-      "mean": 1002692385782.3911,
-      "std": 2098776.091646574,
-      "min": 1002689958352.6575,
-      "max": 1002695663592.2772
+      "mean": 1002692595100.2325,
+      "std": 2209175.9597708005,
+      "min": 1002689662938.4862,
+      "max": 1002694604656.5836
     },
     "cumulative_return": {
-      "mean": 0.0026923857823911044,
-      "std": 2.098776091682093e-06,
-      "min": 0.0026899583526573956,
-      "max": 0.002695663592277242
+      "mean": 0.0026925951002326086,
+      "std": 2.209175959792933e-06,
+      "min": 0.0026896629384862702,
+      "max": 0.0026946046565836657
     },
     "annualized_return": {
-      "mean": 0.060652214831799875,
-      "std": 4.862040386591072e-05,
-      "min": 0.06059598156754009,
-      "max": 0.06072814981742147
+      "mean": 0.06065706399587376,
+      "std": 5.117731345431179e-05,
+      "min": 0.06058913839619806,
+      "max": 0.06070361720108952
     },
     "total_gas_cost": {
-      "mean": 0.00030346460789999925,
-      "std": 6.499431408612528e-05,
-      "min": 0.00023619353249999955,
-      "max": 0.0004177189094999987
+      "mean": 1508000.0,
+      "std": 148377.89592793127,
+      "min": 1290000.0,
+      "max": 1680000.0
     },
     "total_turnover_assets": {
-      "mean": 41469904946043.5,
-      "std": 5211791714427.599,
-      "min": 34225455969967.605,
-      "max": 50502030991119.3
+      "mean": 42304591881483.77,
+      "std": 4741051931884.371,
+      "min": 35288291019297.14,
+      "max": 48529345496327.234
     },
     "total_turnover_bips": {
-      "mean": 413749.4,
-      "std": 51998.826431372465,
-      "min": 341474.0,
-      "max": 503866.0
+      "mean": 422078.4,
+      "std": 47301.7129947743,
+      "min": 352075.0,
+      "max": 484181.0
     },
     "number_of_reallocations": {
-      "mean": 168.4,
-      "std": 36.16960049544368,
-      "min": 131.0,
-      "max": 232.0
+      "mean": 150.8,
+      "std": 14.837789592793126,
+      "min": 129.0,
+      "max": 168.0
     },
     "material_reallocation_steps": {
-      "mean": 168.4,
-      "std": 36.16960049544368,
-      "min": 131.0,
-      "max": 232.0
+      "mean": 150.8,
+      "std": 14.837789592793126,
+      "min": 129.0,
+      "max": 168.0
     },
     "target_change_steps": {
       "mean": 400.0,
@@ -402,22 +404,22 @@
       "max": 400.0
     },
     "zero_turnover_rebalance_steps": {
-      "mean": 231.6,
-      "std": 36.16960049544368,
-      "min": 168.0,
-      "max": 269.0
+      "mean": 249.2,
+      "std": 14.837789592793126,
+      "min": 232.0,
+      "max": 271.0
     },
     "number_of_liquidity_constrained_steps": {
-      "mean": 14.0,
-      "std": 2.1908902300206643,
-      "min": 12.0,
-      "max": 18.0
+      "mean": 14.4,
+      "std": 1.3564659966250536,
+      "min": 13.0,
+      "max": 16.0
     },
     "total_constrained_deallocation_assets": {
-      "mean": 2755424530995.1055,
-      "std": 938132973333.9156,
-      "min": 1491960482380.5642,
-      "max": 3719063488996.718
+      "mean": 2954811908432.826,
+      "std": 901383442543.2395,
+      "min": 1934346369133.6636,
+      "max": 4050568742274.5425
     },
     "max_drawdown": {
       "mean": 0.0,
@@ -426,22 +428,22 @@
       "max": 0.0
     },
     "sharpe_like_ratio": {
-      "mean": 5.166154538137968,
-      "std": 0.021195861550104854,
-      "min": 5.142201106412736,
-      "max": 5.202737062935809
+      "mean": 5.152839854018816,
+      "std": 0.015269376720624991,
+      "min": 5.132215693039594,
+      "max": 5.173264357623767
     },
     "best_validation_policy_loss": {
-      "mean": 0.0005229768110439181,
-      "std": 0.00017350688936733355,
-      "min": 0.00033707908005453646,
-      "max": 0.0007341098389588296
+      "mean": 0.0005238658399321139,
+      "std": 0.00016606530577845048,
+      "min": 0.00034641678212210536,
+      "max": 0.0007275260868482292
     },
     "final_validation_policy_loss": {
-      "mean": 0.0007137330889236182,
-      "std": 0.00021271867555908164,
-      "min": 0.000438207556726411,
-      "max": 0.0009648182312957942
+      "mean": 0.0007302389072719962,
+      "std": 0.0002117514414511156,
+      "min": 0.00044318826985545456,
+      "max": 0.0009751438046805561
     }
   }
 }
