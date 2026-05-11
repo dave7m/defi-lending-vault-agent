@@ -36,6 +36,19 @@ CANONICAL_POLICY_ORDER = (
 DEFAULT_EVALUATION_DIR = Path("python/data/processed")
 DEFAULT_PLOTS_DIRNAME = "plots"
 USDC_BASE_UNITS = 1_000_000.0
+POLICY_DISPLAY_LABELS = {
+    "td3_bc": "TD3-BC",
+    "no_op": "No-op",
+    "noop": "No-op",
+    "ts_rule_apy": "APY rule",
+    "rule_apy": "APY rule",
+    "ts_rule_apy_tvl": "APY–TVL rule",
+    "rule_apy_tvl": "APY–TVL rule",
+    "ts_static_equal": "Static equal",
+    "static_equal": "Static equal",
+    "ts_static_tvl": "Static TVL",
+    "static_tvl": "Static TVL",
+}
 
 
 @dataclass(frozen=True)
@@ -72,7 +85,7 @@ def trajectory_filename_for_policy(policy_name: str) -> str:
 
 
 def display_policy_label(policy_id: str) -> str:
-    return policy_id.removeprefix("ts_")
+    return POLICY_DISPLAY_LABELS.get(policy_id, policy_id.removeprefix("ts_"))
 
 
 def load_evaluation_artifacts(
