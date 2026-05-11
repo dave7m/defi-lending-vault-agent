@@ -20,6 +20,7 @@ RATES_DIR = OUTPUT_BASE_DIR / "rates"
 MARKET_SIZE_DIR = OUTPUT_BASE_DIR / "market_size"
 GAS_DIR = OUTPUT_BASE_DIR / "gas"
 DERIVED_DIR = OUTPUT_BASE_DIR / "derived"
+USDC_BASE_UNITS = Decimal("1e6")
 
 MARKET_NAMES = {
     "0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137": "yoUSD / USDC",
@@ -137,17 +138,17 @@ def build_multi_series_definitions() -> list[MultiSeriesDefinition]:
         MultiSeriesDefinition(
             output_dir=MARKET_SIZE_DIR,
             filename="total_supply_assets.png",
-            title="Morpho Total Supply Assets",
-            y_label="Asset quantity",
-            value_getter=lambda market: read_decimal_field(market, "totalSupplyAssets"),
+            title="Morpho Total Supply Assets (USDC)",
+            y_label="Supplied assets (USDC)",
+            value_getter=lambda market: read_usdc_asset_field(market, "totalSupplyAssets"),
             use_log_scale=True,
         ),
         MultiSeriesDefinition(
             output_dir=MARKET_SIZE_DIR,
             filename="total_borrow_assets.png",
-            title="Morpho Total Borrow Assets",
-            y_label="Asset quantity",
-            value_getter=lambda market: read_decimal_field(market, "totalBorrowAssets"),
+            title="Morpho Total Borrow Assets (USDC)",
+            y_label="Borrowed assets (USDC)",
+            value_getter=lambda market: read_usdc_asset_field(market, "totalBorrowAssets"),
             use_log_scale=True,
         ),
         MultiSeriesDefinition(
@@ -235,17 +236,17 @@ def build_single_series_definitions() -> list[SingleSeriesDefinition]:
         SingleSeriesDefinition(
             output_dir=MARKET_SIZE_DIR,
             filename="total_tracked_supply_assets.png",
-            title="Total Tracked Supply Assets",
-            y_label="Asset quantity",
-            value_getter=lambda _, row_markets: sum_market_field(row_markets, "totalSupplyAssets"),
+            title="Total Tracked Supply Assets (USDC)",
+            y_label="Supplied assets (USDC)",
+            value_getter=lambda _, row_markets: sum_market_field_usdc(row_markets, "totalSupplyAssets"),
             use_log_scale=True,
         ),
         SingleSeriesDefinition(
             output_dir=MARKET_SIZE_DIR,
             filename="total_tracked_borrow_assets.png",
-            title="Total Tracked Borrow Assets",
-            y_label="Asset quantity",
-            value_getter=lambda _, row_markets: sum_market_field(row_markets, "totalBorrowAssets"),
+            title="Total Tracked Borrow Assets (USDC)",
+            y_label="Borrowed assets (USDC)",
+            value_getter=lambda _, row_markets: sum_market_field_usdc(row_markets, "totalBorrowAssets"),
             use_log_scale=True,
         ),
     ]
@@ -396,6 +397,13 @@ def read_decimal_field(market: dict[str, Any], field_name: str) -> float | None:
     return float(decimal_value)
 
 
+def read_usdc_asset_field(market: dict[str, Any], field_name: str) -> float | None:
+    decimal_value = read_decimal_field_as_optional_decimal(market, field_name)
+    if decimal_value is None:
+        return None
+    return float(decimal_value / USDC_BASE_UNITS)
+
+
 def read_decimal_field_as_decimal(market: dict[str, Any], field_name: str) -> Decimal:
     decimal_value = read_decimal_field_as_optional_decimal(market, field_name)
     if decimal_value is None:
@@ -434,7 +442,7 @@ def compute_apy_spread_bips(market: dict[str, Any]) -> float | None:
     if supply_apy is None or borrow_apy is None:
         return None
 
-    return supply_apy - borrow_apy
+    return borrow_apy - supply_apy
 
 
 def compute_borrow_to_supply_ratio_percent(market: dict[str, Any]) -> float | None:
@@ -493,6 +501,23 @@ def sum_market_field(row_markets: dict[str, dict[str, Any]], field_name: str) ->
     if not found:
         return None
     return float(total)
+
+
+def sum_market_field_usdc(row_markets: dict[str, dict[str, Any]], field_name: str) -> float | None:
+    total = Decimal("0")
+    found = False
+    for market_id in MARKET_NAMES:
+        market = row_markets.get(market_id)
+        if market is None:
+            continue
+        decimal_value = read_decimal_field_as_optional_decimal(market, field_name)
+        if decimal_value is None:
+            continue
+        total += decimal_value
+        found = True
+    if not found:
+        return None
+    return float(total / USDC_BASE_UNITS)
 
 
 if __name__ == "__main__":

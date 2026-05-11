@@ -35,6 +35,7 @@ CANONICAL_POLICY_ORDER = (
 
 DEFAULT_EVALUATION_DIR = Path("python/data/processed")
 DEFAULT_PLOTS_DIRNAME = "plots"
+USDC_BASE_UNITS = 1_000_000.0
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,14 @@ def row_float(row: dict[str, str], column: str, default: float = 0.0) -> float:
     return float(value)
 
 
+def raw_usdc_to_usdc(value: float) -> float:
+    return value / USDC_BASE_UNITS
+
+
+def row_usdc(row: dict[str, str], column: str, default: float = 0.0) -> float:
+    return raw_usdc_to_usdc(row_float(row, column, default))
+
+
 def row_bool(row: dict[str, str], column: str) -> bool:
     return str(row.get(column, "")).strip().lower() == "true"
 
@@ -217,12 +226,12 @@ def plot_equity_curves(artifacts: EvaluationArtifacts) -> Path:
     output_path = artifacts.output_dir / "equity_curves.png"
     save_line_plot(
         output_path=output_path,
-        title="Portfolio Value by Strategy",
-        ylabel="Total assets",
+        title="Portfolio Value by Strategy (USDC)",
+        ylabel="Total assets (USDC)",
         series_by_policy={
             policy_name: (
                 row_times(trajectory.rows),
-                [row_float(row, "total_assets") for row in trajectory.rows],
+                [row_usdc(row, "total_assets") for row in trajectory.rows],
             )
             for policy_name, trajectory in artifacts.trajectories.items()
         },
@@ -234,12 +243,12 @@ def plot_cumulative_gas(artifacts: EvaluationArtifacts) -> Path:
     output_path = artifacts.output_dir / "cumulative_gas_by_strategy.png"
     save_line_plot(
         output_path=output_path,
-        title="Cumulative Gas Cost by Strategy",
-        ylabel="Cumulative gas cost",
+        title="Cumulative Gas Cost by Strategy (USDC)",
+        ylabel="Cumulative gas cost (USDC)",
         series_by_policy={
             policy_name: (
                 row_times(trajectory.rows),
-                cumulative(row_float(row, "gas_cost") for row in trajectory.rows),
+                cumulative(row_usdc(row, "gas_cost") for row in trajectory.rows),
             )
             for policy_name, trajectory in artifacts.trajectories.items()
         },
@@ -257,6 +266,23 @@ def plot_cumulative_turnover(artifacts: EvaluationArtifacts) -> Path:
             policy_name: (
                 row_times(trajectory.rows),
                 cumulative(row_float(row, "turnover_bips") for row in trajectory.rows),
+            )
+            for policy_name, trajectory in artifacts.trajectories.items()
+        },
+    )
+    return output_path
+
+
+def plot_cumulative_turnover_usdc(artifacts: EvaluationArtifacts) -> Path:
+    output_path = artifacts.output_dir / "cumulative_turnover_usdc_by_strategy.png"
+    save_line_plot(
+        output_path=output_path,
+        title="Cumulative Turnover by Strategy (USDC)",
+        ylabel="Cumulative turnover (USDC)",
+        series_by_policy={
+            policy_name: (
+                row_times(trajectory.rows),
+                cumulative(row_usdc(row, "turnover_assets") for row in trajectory.rows),
             )
             for policy_name, trajectory in artifacts.trajectories.items()
         },
@@ -285,12 +311,12 @@ def plot_reward_curves(artifacts: EvaluationArtifacts) -> Path:
     output_path = artifacts.output_dir / "reward_curves_by_strategy.png"
     save_line_plot(
         output_path=output_path,
-        title="Cumulative Reward by Strategy",
-        ylabel="Cumulative reward",
+        title="Cumulative Reward by Strategy (USDC)",
+        ylabel="Cumulative reward (USDC)",
         series_by_policy={
             policy_name: (
                 row_times(trajectory.rows),
-                [row_float(row, "cumulative_reward") for row in trajectory.rows],
+                [row_usdc(row, "cumulative_reward") for row in trajectory.rows],
             )
             for policy_name, trajectory in artifacts.trajectories.items()
         },
@@ -304,15 +330,15 @@ def plot_utility_summary(artifacts: EvaluationArtifacts) -> Path:
     display_labels = [display_policy_label(policy_name) for policy_name in policies]
     policy_metrics = artifacts.summary.get("policies", {})
     values = [
-        float(policy_metrics.get(policy_name, {}).get("mean_hourly_reward", 0.0))
+        raw_usdc_to_usdc(float(policy_metrics.get(policy_name, {}).get("mean_hourly_reward", 0.0)))
         for policy_name in policies
     ]
 
     figure, axis = plt.subplots(figsize=(12, 6))
     axis.bar(display_labels, values)
-    axis.set_title("Mean Hourly Reward by Strategy")
+    axis.set_title("Mean Hourly Reward by Strategy (USDC)")
     axis.set_xlabel("Strategy")
-    axis.set_ylabel("Mean hourly reward")
+    axis.set_ylabel("Mean hourly reward (USDC)")
     axis.grid(True, axis="y", alpha=0.3)
     axis.tick_params(axis="x", labelrotation=35)
     figure.tight_layout()
@@ -395,6 +421,7 @@ def generate_plots(artifacts: EvaluationArtifacts) -> list[Path]:
         plot_equity_curves(artifacts),
         plot_cumulative_gas(artifacts),
         plot_cumulative_turnover(artifacts),
+        plot_cumulative_turnover_usdc(artifacts),
         plot_material_reallocation_counts(artifacts),
         plot_reward_curves(artifacts),
         plot_utility_summary(artifacts),
