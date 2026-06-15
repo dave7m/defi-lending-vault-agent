@@ -7,7 +7,7 @@ import eslintPluginImportX from "eslint-plugin-import-x";
 import eslintPluginPrettierRecommended from "eslint-plugin-prettier/recommended";
 
 export default tseslint.config(
-  { ignores: ["dist", "apps/client/src/api/types.ts", "apps/client/src/api/sdk.ts"] },
+  { ignores: ["**/dist/**", "apps/client/src/api/types.ts", "apps/client/src/api/sdk.ts"] },
   eslint.configs.recommended,
   {
     extends: [
