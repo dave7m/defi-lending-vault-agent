@@ -69,12 +69,12 @@ export class ReallocationBot {
           // TX EXECUTION
           this.logReallocationPlan(vaultData, reallocation);
 
-          // await writeContract(client, {
-          //   address: vaultData.vaultAddress,
-          //   abi: vaultV2Abi,
-          //   functionName: "multicall",
-          //   args: [this.encodeReallocation(reallocation)],
-          // });
+          await writeContract(client, {
+            address: vaultData.vaultAddress,
+            abi: vaultV2Abi,
+            functionName: "multicall",
+            args: [this.encodeReallocation(reallocation)],
+          });
 
           console.log(`Reallocated on ${vaultData.vaultAddress}`);
         } catch (error) {

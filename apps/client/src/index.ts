@@ -24,10 +24,10 @@ export const launchBot = (config: ChainConfig) => {
   void bot.run();
 
   // Thereafter, run every `executionInterval` minutes.
-  // setInterval(
-  //   () => {
-  //     void bot.run();
-  //   },
-  //   config.executionInterval * 60 * 1000,
-  // );
+  setInterval(
+    () => {
+      void bot.run();
+    },
+    config.executionInterval * 60 * 1000,
+  );
 };
