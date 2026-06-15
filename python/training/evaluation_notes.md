@@ -1,41 +1,44 @@
-# Initial Backtest Metrics
+# Evaluation Methodology
 
-Current simulator reward:
-reward = earned_yield - flat_transaction_cost
+## Objective
 
-Metrics tracked:
-- average reward
-- total reward
-- average turnover
+The canonical evaluation compares the trained TD3-BC policy with `no_op` and four TypeScript strategies in one shared Python simulator. It measures model behavior under a uniform evaluation environment; it does not claim equivalence with live transaction execution.
 
-Purpose:
-- compare static vs rule-based before RL
-- validate the offline evaluation pipeline
-- track allocation diagnostics separately from reward
+## Data And Split
 
+- Three fixed Base markets
+- Fixed `1,000,000` USDC initial portfolio (`1000000000000` raw units)
+- APY-oriented `yield_chasing` behavior policy for transition generation
+- Chronological 70% training, 15% validation, and 15% held-out test split
+- Training-only normalization statistics stored in the checkpoint
 
-## Initial backtest result:
-- Static allocation achieved a better proxy reward than the rule-based policy.
-- The rule-based policy reduced weighted utilization exposure.
-- However, the benefit was offset by higher turnover.
-- This indicates that the current reward function strongly penalizes allocation churn.
-- Next step: tune reward weights and later incorporate realized return / yield signals.
+## Reward And Execution Rules
 
+The hourly reward is earned yield minus the flat simulated transaction cost. Rolling portfolio-yield volatility is reported as a diagnostic and is not part of reward.
 
-Phase 6 prepares the offline RL dataset by converting ordered historical snapshots into transition tuples:
-(state, action, reward, next_state, done).
+Every evaluated policy is subject to the simulator's 10-bps candidate-turnover materiality threshold. Below-threshold target changes do not execute and incur no simulated gas or turnover. Every simulated deallocation is also limited by observed available liquidity, `max(total_supply_assets - total_borrow_assets, 0)`.
 
-Current state features:
-- total assets
-- gas price
-- per-market utilization
-- per-market current weight
-- total supply
-- total borrow
-- APY placeholders
+These rules belong to evaluation. The live Python agent intentionally applies neither simulator liquidity clipping nor the 10-bps materiality threshold, and it does not enforce vault caps.
 
-Current actions:
-- allocation weights per market plus idle
+## Report-Facing Policies
 
-Current reward:
-- one-hour earned yield minus the flat transaction cost for materially executed rebalances
+- `td3_bc`
+- `no_op`
+- `ts_static_equal`
+- `ts_static_tvl`
+- `ts_rule_apy`
+- `ts_rule_apy_tvl`
+
+TypeScript policies preserve their own ranking, weighting, threshold, and minimum-delta logic when called through the canonical worker. The Python simulator remains authoritative for execution, gas, metrics, trajectories, and summaries during evaluation.
+
+## Canonical Evidence
+
+- `python/data/processed/td3bc_policy.pt`
+- `python/data/processed/evaluation_summary.json`
+- `python/data/processed/evaluation_summary.csv`
+- `python/data/processed/trajectories/`
+- `python/data/processed/plots/`
+- `python/data/processed/rolling_windows/`
+- `python/data/processed/td3bc_multi_seed/`
+
+The rolling-window analysis replays the same trained checkpoint on overlapping held-out 7-day windows. It is a descriptive start-date sensitivity check, not a set of independent statistical samples.

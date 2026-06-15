@@ -1,96 +1,106 @@
-# Python Policy Service
+# Python Inference, Training, And Evaluation
 
-## Setup
+The Python code has two distinct paths:
+
+- `python/app/` serves live TD3-BC inference to the TypeScript allocator.
+- `python/training/` generates offline transitions, trains TD3-BC, evaluates policies in the simulator, and produces report artifacts.
+
+Historical ingestion remains a manual TypeScript command and is not part of the live bot loop.
+
+## Environment
+
+Python 3.12 is the supported environment for the checked-in workflow.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r python/requirements.txt
+python3.12 -m venv python/.venv
+python/.venv/bin/pip install -r python/requirements.txt
 ```
 
-## API Service
+The requirements cover FastAPI/Uvicorn, Pydantic, NumPy, Matplotlib, and PyTorch. No obsolete BC-only dependency is required.
+
+## Live Inference Service
+
+From the repository root:
 
 ```bash
-source .venv/bin/activate
-python -m uvicorn python.app.main:app --host 0.0.0.0 --port 8000 --reload
+python/.venv/bin/python -m uvicorn python.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-## Market-Driven RL Workflow
+`POST /plan` accepts the live policy snapshot and returns `targetWeightsBips`. The service loads `python/data/processed/td3bc_policy.pt` unless `POLICY_CHECKPOINT_PATH` is set.
 
-The canonical offline pipeline is market-driven and uses:
+Checkpoint loading validates:
+
+- state and action dimensions
+- gas-aware state schema version and feature names
+- exactly the configured three market IDs in the configured order
+- training-state normalization statistics
+- the `1,000,000` USDC initial portfolio metadata (`1000000000000` raw units)
+
+Inference normalizes live state with the training statistics, runs the TD3-BC actor, converts its four outputs to three market weights plus `0xidle`, and validates a non-negative integer sum of `10_000` bips.
+
+The live service intentionally does not apply vault caps, simulator withdrawal-liquidity clipping, or the simulator's 10-bps materiality filter. Those are not inference rules. The TypeScript `pythonAgent` has its own minimum-delta filter disabled and sends the resulting allocation/deallocation plan to the transaction-executing bot.
+
+## Fixed Experimental Scope
+
+The model is intentionally specialized to:
+
+- `0x1a3e69d0109bb1be42b80e11034bb6ee98fc466721f26845dc83b2aa8d979137` (yoUSD/USDC)
+- `0x8793cf302b8ffd655ab97bd1c695dbd967807e8367a65cb2f4edaf1380ba1bda` (WETH/USDC)
+- `0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836` (cbBTC/USDC)
+
+The canonical initial portfolio is fixed at `1,000,000` USDC. The simulator uses raw 6-decimal units, so the configured value is `1000000000000`.
+
+## Canonical Offline Pipeline
+
+Run commands from the repository root.
+
+### 1. Generate transitions
+
+```bash
+python/.venv/bin/python -m python.training.generate_transitions_from_market_data
+```
+
+Inputs:
 
 - `python/data/raw/morpho_market_dataset.json`
-- `python.training.simulator.MarketDrivenVaultSimulator`
-- simulator-generated transitions
-- TD3-BC minibatch training on those transitions
-- held-out evaluation on the same simulator core
-- gas price as part of the learned policy state vector
-- rolling volatility diagnostics based on the portfolio instantaneous yield proxy
-- simulator-side rebalance materiality filtering before flat gas cost, turnover execution, and reallocation counts are applied
-- flat transaction cost of `10000` raw USDC units (`0.01` USDC) per materially executed rebalance; no cost is charged for execution no-ops
-- liquidity-constrained deallocation execution, where available liquidity is `max(total_supply_assets - total_borrow_assets, 0)`
-- raw token base units for simulator accounting; the default initial balance is `1000000000000`, representing `1,000,000` USDC at 6 decimals
+- the three configured markets
+- the fixed initial portfolio
 
-Run these commands from the repo root:
+The default behavior policy is `yield_chasing`: allocate to the highest-supply-APY market, but retain the current primary market unless the alternative improves supply APY by at least 25 bps. The canonical cached artifact records `behavior_policy: yield_chasing` and `initial_setup: equal_weight`.
 
-```bash
-python -m python.training.generate_transitions_from_market_data
-python -m python.training.train_td3bc_from_market_data
-python -m python.training.evaluation
-```
+Output:
 
-For report-ready robustness checks across several deterministic seeds, run:
+- `python/data/processed/morpho_market_transitions.json`
+
+The transition payload includes state/action schemas, reward and gas configuration, generation diagnostics, and `(state, action, reward, next_state, done)` records.
+
+### 2. Train TD3-BC
 
 ```bash
-python -m python.training.train_td3bc_multi_seed --seeds 1,2,3,4,5
+python/.venv/bin/python -m python.training.train_td3bc_from_market_data
 ```
 
-The multi-seed command reuses the same market-driven TD3-BC training and held-out
-evaluation pipeline as the single-seed command. It trains one checkpoint per seed,
-evaluates each checkpoint against the current policy set, then aggregates the
-TD3-BC metrics across seeds. When the default shared transition cache under the
-multi-seed output directory is stale or was generated with different simulator
-reward settings, the command regenerates that managed cache before training.
+Transitions are ordered by timestamp and split chronologically:
 
-Default multi-seed outputs are written under:
+- 70% training
+- 15% validation
+- 15% held-out test
 
-- `python/data/processed/td3bc_multi_seed/shared/morpho_market_transitions.json`
-- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/checkpoints/td3bc_policy.pt`
-- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.json`
-- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/evaluation_summary.csv`
-- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/trajectories/trajectory_td3_bc.csv`
-- `python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/trajectories/trajectory_<policy_name>.csv`
-- `python/data/processed/td3bc_multi_seed/aggregate/multi_seed_summary.json`
-- `python/data/processed/td3bc_multi_seed/aggregate/multi_seed_summary.csv`
+State normalization statistics are fitted only on the training split and reused for validation, test evaluation, and live inference. Training performs minibatch TD3-BC updates, tracks validation policy loss, and writes the checkpoint metadata needed by inference and evaluation.
 
-The aggregate JSON contains per-seed artifact paths, TD3-BC evaluation metrics,
-validation losses, training metadata, and mean/std/min/max statistics for final
-assets, cumulative return, annualized return, gas, turnover, reallocation count,
-drawdown, Sharpe-like ratio, validation loss, and the reallocation diagnostic
-counts. The aggregate CSV mirrors the same report-facing fields with one row per
-seed plus aggregate rows.
+Output:
 
-Useful options:
+- `python/data/processed/td3bc_policy.pt`
+
+This is the canonical single-seed checkpoint. Legacy BC and superseded trainer workflows are not part of the current implementation.
+
+### 3. Evaluate
 
 ```bash
-python -m python.training.train_td3bc_multi_seed \
-  --seeds 7,11,19 \
-  --epochs 100 \
-  --rebalance-materiality-bips 10 \
-  --output-dir python/data/processed/td3bc_multi_seed_report
+python/.venv/bin/python -m python.training.evaluation
 ```
 
-For quick local validation without launching TS-backed baseline adapters:
-
-```bash
-python -m python.training.train_td3bc_multi_seed \
-  --seeds 1 \
-  --epochs 1 \
-  --exclude-ts-external-policies \
-  --output-dir /tmp/td3bc_multi_seed_smoke
-```
-
-By default, `python.training.evaluation` now includes:
+The default report-facing policies are:
 
 - `td3_bc`
 - `no_op`
@@ -99,121 +109,70 @@ By default, `python.training.evaluation` now includes:
 - `ts_rule_apy`
 - `ts_rule_apy_tvl`
 
-The TS-backed baselines run through the canonical TS worker adapter, preserving
-the TS strategy ranking/weighting, rebalance-threshold, and min-delta semantics.
-`ts_static_equal` is the report-facing equal-weight baseline because it preserves
-the live TypeScript strategy semantics. The older Python-native `equal_weight`
-and `rule_based` helpers remain available for transition setup, tests, and
-internal experiments, but are not part of the default report-facing comparison
-set.
+TypeScript baselines are called through the persistent canonical worker, while Python owns the shared simulator and output schema.
 
-Expected evaluation artifacts:
+The simulator applies the same 10-bps candidate-turnover materiality rule to every evaluated policy. A below-threshold target change is an execution no-op and incurs no simulated gas or turnover. The simulator also caps deallocations at observed market liquidity, `max(total_supply_assets - total_borrow_assets, 0)`, and records partial-exit diagnostics. These evaluation semantics intentionally differ from live Python-agent execution.
 
-- `python/data/processed/evaluation_summary.json`
-- `python/data/processed/evaluation_summary.csv`
-- `python/data/processed/trajectories/trajectory_td3_bc.csv`
-- `python/data/processed/trajectories/trajectory_no_op.csv`
-- `python/data/processed/trajectories/trajectory_ts_static_equal.csv`
-- `python/data/processed/trajectories/trajectory_ts_static_tvl.csv`
-- `python/data/processed/trajectories/trajectory_ts_rule_apy.csv`
-- `python/data/processed/trajectories/trajectory_ts_rule_apy_tvl.csv`
+The reward is earned hourly yield minus the flat simulated transaction cost. The default flat cost is `10000` raw USDC units (`0.01` USDC) for each materially executed rebalance. Rolling volatility is diagnostic only and does not affect reward.
 
-Each trajectory CSV is produced by the same backtest pass as the summary metrics
-and uses a consistent schema across policies. The rows include step index,
-timestamp, total assets, cumulative reward, drawdown, gas, turnover, material
-reallocation diagnostics, idle allocation, per-market assets/weights, per-market
-target weights, APY/utilization snapshots, and reward decomposition fields. The
-summary JSON metadata includes a `trajectory_paths` map for the evaluated
-policies.
+Outputs:
 
-Generate report-ready comparison plots from the saved evaluation artifacts:
-
-```bash
-python -m python.training.plot_evaluation_results
-```
-
-By default this reads `python/data/processed/evaluation_summary.json` and
-`python/data/processed/trajectories/`, then writes PNGs under
-`python/data/processed/plots/` for the canonical report-facing policy set.
-Use `--policies` to explicitly plot internal/debug baselines from older or
-custom summaries. Useful options:
-
-```bash
-python -m python.training.plot_evaluation_results \
-  --evaluation-dir python/data/processed \
-  --output-dir python/data/processed/plots
-
-python -m python.training.plot_evaluation_results \
-  --evaluation-dir python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation \
-  --output-dir python/data/processed/td3bc_multi_seed/seeds/seed_0001/evaluation/plots
-```
-
-Generated plots include:
-
-- `equity_curves.png`
-- `allocation_weights_<policy_name>.png`
-- `cumulative_gas_by_strategy.png`
-- `cumulative_turnover_by_strategy.png`
-- `material_reallocation_counts_by_strategy.png`
-- `reward_curves_by_strategy.png`
-- `utility_summary.png`
-
-Run a held-out rolling-window robustness check for start-date sensitivity:
-
-```bash
-python -m python.training.rolling_window_evaluation
-```
-
-The rolling-window check uses only the held-out test period from the existing
-chronological split. It evaluates complete 7-day windows stepped forward by
-1 day, resets every strategy to the same idle initial allocation with
-`1000000000000` raw USDC base units, and reuses the already trained TD3-BC
-checkpoint without retraining per window. Because windows overlap, the outputs
-are descriptive robustness diagnostics, not independent statistical samples.
-By default the policy set is the same report-facing set as canonical evaluation;
-Python-native `equal_weight` is only included when explicitly requested with
-`--policies`.
-
-Rolling-window outputs are written under `python/data/processed/rolling_windows/`:
-
-- `rolling_window_results.csv`
-- `rolling_window_summary.csv`
-- `rolling_window_td3bc_vs_ts_rule_apy.csv`
-- `rolling_window_metadata.json`
-- `rolling_7d_cumulative_return_by_strategy.png`
-- `rolling_7d_annualized_return_by_strategy.png`
-- `rolling_7d_td3bc_minus_apy_return_difference.png`
-- `rolling_7d_return_boxplot_by_strategy.png`
-- `rolling_7d_reallocation_count_by_strategy.png`
-- `rolling_7d_liquidity_constrained_steps_by_strategy.png`
-
-The shared Python simulator and reporting pipeline remain authoritative. TS-backed
-baselines still preserve their own ranking/weighting, rebalance-threshold, and
-min-delta semantics, but no longer impose a strategy-level idle reserve or
-vault-cap clamp.
-TS-backed baseline evaluation now uses a persistent TS worker over stdin/stdout for performance; canonical input/output semantics are unchanged.
-Transition datasets and learned-policy checkpoints now carry an explicit gas-aware state schema version. Regenerate cached transitions or checkpoints if they predate the current state layout.
-The simulator exports rolling volatility diagnostics from `r_t = sum_i(w_i,t * supply_apy_i,t)` over the configured episode-local window. These diagnostics do not affect reward.
-
-Reallocation metrics use simulator-side execution semantics:
-
-- `rebalance_materiality_bips` defaults to `10`; candidate turnover below this threshold is treated as an execution no-op.
-- `number_of_reallocations` is report-facing and now means materially executed reallocations only.
-- `material_reallocation_steps` is the explicit equivalent of `number_of_reallocations`.
-- `target_change_steps` counts exact target/current weight mismatches before materiality filtering.
-- `zero_turnover_rebalance_steps` counts target changes that were below the simulator materiality threshold and therefore did not execute or incur gas.
-- deallocations are capped by observed market liquidity at each timestep; if desired exit size exceeds `total_supply_assets - total_borrow_assets`, only the liquid portion executes.
-- `number_of_liquidity_constrained_steps` and `total_constrained_deallocation_assets` summarize partial-exit constraints in evaluation outputs.
-- trajectory CSVs include desired, executed, constrained, and available-liquidity deallocation fields for liquidity analysis.
-
-Earlier exact-mismatch counting overstated economic rebalancing for Python-native policies such as `equal_weight`; the exact mismatch count is now retained as `target_change_steps` for diagnostics.
-
-Expected artifacts:
-
-- `python/data/processed/morpho_market_transitions.json`
-- `python/data/processed/td3bc_policy.pt`
 - `python/data/processed/evaluation_summary.json`
 - `python/data/processed/evaluation_summary.csv`
 - `python/data/processed/trajectories/trajectory_<policy_name>.csv`
 
-The older snapshot-based training path is not the main workflow and should not be used for the RL pipeline above.
+## Report Reproduction
+
+Multi-seed training and evaluation:
+
+```bash
+python/.venv/bin/python -m python.training.train_td3bc_multi_seed --seeds 1,2,3,4,5
+```
+
+Outputs are grouped under `python/data/processed/td3bc_multi_seed/`:
+
+- `shared/morpho_market_transitions.json`
+- `seeds/seed_####/checkpoints/td3bc_policy.pt`
+- `seeds/seed_####/evaluation/evaluation_summary.{json,csv}`
+- `seeds/seed_####/evaluation/trajectories/`
+- `aggregate/multi_seed_summary.{json,csv}`
+
+Generate the canonical comparison plots:
+
+```bash
+python/.venv/bin/python -m python.training.plot_evaluation_results
+```
+
+This reads the canonical evaluation summary and trajectories and writes PNG files under `python/data/processed/plots/`.
+
+Run the held-out rolling 7-day start-date sensitivity analysis:
+
+```bash
+python/.venv/bin/python -m python.training.rolling_window_evaluation
+```
+
+It uses overlapping windows from the held-out test period, resets each policy to the same fixed initial portfolio, and reuses the canonical checkpoint without retraining. Outputs are written under `python/data/processed/rolling_windows/`. Because windows overlap, these are descriptive robustness results rather than independent samples.
+
+## Manual Historical Ingestion
+
+The TypeScript ingestion code reads Morpho GraphQL `marketByUniqueKey(...).historicalState`. Set a fixed window and fetch gas before building the market dataset:
+
+```bash
+export DATASET_WINDOW_START=2026-01-01T00:00:00Z
+export DATASET_WINDOW_END=2026-04-01T00:00:00Z
+export VAULT_WHITELIST_8453=0x...
+
+pnpm historical:fetch -- --fetch-gas
+pnpm historical:fetch
+```
+
+Raw outputs remain under `python/data/raw/` and are not generated by `apps/client/src/bot.ts`.
+
+## Maintained Tests
+
+```bash
+python/.venv/bin/python -m unittest discover -s python/training -p 'test_*.py'
+python/.venv/bin/python -m unittest discover -s python/app -p 'test_*.py'
+```
+
+These cover simulator accounting and constraints, chronological transition generation, TD3-BC training/checkpoint compatibility, evaluation/report plumbing, TypeScript policy adapters, and live inference parity.
